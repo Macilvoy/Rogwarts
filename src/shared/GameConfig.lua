@@ -25,6 +25,9 @@ local GameConfig = {
 		ObstacleReward = 15,
 		FirstObstacleDelay = 4,
 		ObstacleInterval = 18,
+		CoinPickupReward = 10,
+		FirstCoinPickupDelay = 3,
+		CoinPickupInterval = 8,
 	},
 	Progression = {
 		LevelLength = 900,
