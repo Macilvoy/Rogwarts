@@ -14,6 +14,14 @@ local GameConfig = {
 	Army = {
 		StartingFollowers = 4,
 	},
+	Combat = {
+		EnemyHealth = 42,
+		DamagePerWizard = 8,
+		AttackRange = 110,
+		FirstWaveDelay = 7,
+		WaveInterval = 14,
+		EnemiesPerWave = 3,
+	},
 }
 
 return GameConfig
