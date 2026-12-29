@@ -477,6 +477,7 @@ local function finishLevel(player: Player)
 	levelDistance = 0
 	levelKills = 0
 	enemySpawnTimer = 5
+	obstacleSpawnTimer = GameConfig.Combat.FirstObstacleDelay
 	for _, enemy in ipairs(enemies) do enemy.model:Destroy() end
 	table.clear(enemies)
 	for _, obstacle in ipairs(obstacles) do obstacle.model:Destroy() end
@@ -785,10 +786,21 @@ RunService.Heartbeat:Connect(function(deltaTime)
 			end
 
 			if spellCooldown <= 0 then
-				local squad = squadsByPlayer[activePlayer]
-				local caster = squad and squad[1]
-				local casterPosition = if caster and caster.PrimaryPart then caster.PrimaryPart.Position + Vector3.new(0, 1.5, 0) else activeRoot.Position + Vector3.new(0, 2, 0)
-				fireSpell(casterPosition, targetPosition)
+				local squad = squadsByPlayer[activePlayer] or {}
+				local visibleCasters = math.min(#squad, 6)
+				if visibleCasters == 0 then
+					fireSpell(activeRoot.Position + Vector3.new(0, 2, 0), targetPosition)
+				else
+					-- Show several members of the formation attacking together.
+					-- Damage still scales with the full army, without spawning hundreds of bolts.
+					for casterIndex = 1, visibleCasters do
+						local caster = squad[casterIndex]
+						if caster.PrimaryPart then
+							local muzzle = caster.PrimaryPart.Position + Vector3.new(0, 1.5, 0)
+							fireSpell(muzzle, targetPosition)
+						end
+					end
+				end
 				spellCooldown = 0.28
 			end
 		end
