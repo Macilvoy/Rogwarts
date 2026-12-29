@@ -61,6 +61,12 @@ type EnemyData = { model: Model, health: number, healthLabel: TextLabel }
 local enemies: { EnemyData } = {}
 local enemySpawnTimer = GameConfig.Combat.FirstWaveDelay
 local spellCooldown = 0
+local currentLevel = 1
+local levelDistance = 0
+local levelKills = 0
+local coinsByPlayer: { [Player]: number } = {}
+local levelPortal: Model? = nil
+local portalZ = -220
 
 local sectionLength = GameConfig.World.SectionLength
 local halfWidth = GameConfig.World.FloorWidth / 2
@@ -201,7 +207,7 @@ local function spawnGatePair(z: number)
 	table.insert(gateModels, buildGate(20, z, "x2 WIZARDS", Color3.fromRGB(55, 125, 225)))
 end
 
-local function createEnemy(x: number, z: number): EnemyData
+local function createEnemy(x: number, z: number, maxHealth: number): EnemyData
 	local model = Instance.new("Model")
 	model.Name = "Goblin"
 	model.Parent = enemiesFolder
@@ -245,18 +251,88 @@ local function createEnemy(x: number, z: number): EnemyData
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.Font = Enum.Font.GothamBold
 	label.TextScaled = true
-	label.Text = tostring(GameConfig.Combat.EnemyHealth) .. " HP"
+	label.Text = tostring(maxHealth) .. " HP"
 	label.Parent = billboard
 
-	return { model = model, health = GameConfig.Combat.EnemyHealth, healthLabel = label }
+	return { model = model, health = maxHealth, healthLabel = label }
 end
 
 local function spawnEnemyWave()
-	for index = 1, GameConfig.Combat.EnemiesPerWave do
-		local lane = index - math.ceil(GameConfig.Combat.EnemiesPerWave / 2)
-		table.insert(enemies, createEnemy(lane * 13, -270))
+	local waveSize = math.min(GameConfig.Combat.EnemiesPerWave + math.floor((currentLevel - 1) / 2), 6)
+	local health = math.floor(GameConfig.Combat.EnemyHealth * (1 + (currentLevel - 1) * 0.35))
+	for index = 1, waveSize do
+		local lane = index - math.ceil(waveSize / 2)
+		table.insert(enemies, createEnemy(lane * 11, -270, health))
 	end
 	workspace:SetAttribute("EnemiesRemaining", #enemies)
+end
+
+local function createLevelPortal(z: number): Model
+	local model = Instance.new("Model")
+	model.Name = "LevelPortal"
+	model.Parent = world
+
+	local function portalPart(name: string, size: Vector3, position: Vector3, color: Color3, material: Enum.Material): Part
+		local item = Instance.new("Part")
+		item.Name = name
+		item.Size = size
+		item.Position = position
+		item.Anchored = true
+		item.CanCollide = false
+		item.CanTouch = false
+		item.CanQuery = false
+		item.Color = color
+		item.Material = material
+		item.Parent = model
+		return item
+	end
+
+	local glow = Color3.fromRGB(80, 225, 180)
+	portalPart("LeftPillar", Vector3.new(3, 15, 3), Vector3.new(-17, 7.5, z), glow, Enum.Material.Neon)
+	portalPart("RightPillar", Vector3.new(3, 15, 3), Vector3.new(17, 7.5, z), glow, Enum.Material.Neon)
+	portalPart("Top", Vector3.new(37, 3, 3), Vector3.new(0, 15, z), glow, Enum.Material.Neon)
+	local field = portalPart("PortalField", Vector3.new(30, 12, 0.5), Vector3.new(0, 7, z), Color3.fromRGB(35, 120, 115), Enum.Material.ForceField)
+	field.Transparency = 0.35
+
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(240, 70)
+	gui.StudsOffset = Vector3.new(0, 10, 0)
+	gui.AlwaysOnTop = true
+	gui.Adornee = field
+	gui.Parent = model
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.TextColor3 = Color3.fromRGB(225, 255, 245)
+	label.TextStrokeTransparency = 0.2
+	label.Font = Enum.Font.GothamBlack
+	label.TextScaled = true
+	label.Text = "LEVEL " .. tostring(currentLevel + 1)
+	label.Parent = gui
+	model.PrimaryPart = field
+	return model
+end
+
+local function updateProgressAttributes(player: Player)
+	player:SetAttribute("Level", currentLevel)
+	player:SetAttribute("Coins", coinsByPlayer[player] or 0)
+	player:SetAttribute("LevelProgress", math.clamp(levelDistance / GameConfig.Progression.LevelLength, 0, 1))
+end
+
+local function finishLevel(player: Player)
+	currentLevel += 1
+	levelDistance = 0
+	levelKills = 0
+	enemySpawnTimer = 5
+	for _, enemy in ipairs(enemies) do enemy.model:Destroy() end
+	table.clear(enemies)
+	workspace:SetAttribute("EnemiesRemaining", 0)
+	if levelPortal then levelPortal:Destroy() end
+	levelPortal = nil
+	local reward = GameConfig.Progression.LevelCompletionCoins
+	coinsByPlayer[player] = (coinsByPlayer[player] or 0) + reward
+	player:SetAttribute("LevelMessage", "LEVEL COMPLETE! +" .. tostring(reward) .. " COINS")
+	updateProgressAttributes(player)
 end
 
 local function fireSpell(fromPosition: Vector3, targetPosition: Vector3)
@@ -299,7 +375,10 @@ local function setupCharacter(player: Player, character: Model)
 	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
 	if oldFolder then oldFolder:Destroy() end
 	followerCountByPlayer[player] = GameConfig.Army.StartingFollowers
+	coinsByPlayer[player] = coinsByPlayer[player] or 0
 	player:SetAttribute("FollowerCount", followerCountByPlayer[player])
+	player:SetAttribute("LevelMessage", "")
+	updateProgressAttributes(player)
 	squadsByPlayer[player] = createWizardSquad(player, followerCountByPlayer[player])
 end
 
@@ -327,6 +406,7 @@ Players.PlayerRemoving:Connect(function(player)
 	steeringByPlayer[player] = nil
 	laneZByPlayer[player] = nil
 	followerCountByPlayer[player] = nil
+	coinsByPlayer[player] = nil
 	squadsByPlayer[player] = nil
 	local folder = squadsFolder:FindFirstChild(tostring(player.UserId))
 	if folder then folder:Destroy() end
@@ -339,6 +419,7 @@ spawnGatePair(gateZ)
 
 RunService.Heartbeat:Connect(function(deltaTime)
 	local travel = GameConfig.Movement.ForwardSpeed * deltaTime
+	levelDistance += travel
 
 	for _, section in ipairs(sections) do
 		section.centerZ += travel
@@ -439,10 +520,31 @@ RunService.Heartbeat:Connect(function(deltaTime)
 			if target.health <= 0 then
 				target.model:Destroy()
 				table.remove(enemies, targetIndex)
-				activePlayer:SetAttribute("CombatMessage", "GOBLIN DEFEATED!")
+				levelKills += 1
+				coinsByPlayer[activePlayer] = (coinsByPlayer[activePlayer] or 0) + GameConfig.Progression.EnemyDefeatCoins
+				activePlayer:SetAttribute("CombatMessage", "GOBLIN DEFEATED! +" .. tostring(GameConfig.Progression.EnemyDefeatCoins) .. " COINS")
+				updateProgressAttributes(activePlayer)
 				workspace:SetAttribute("EnemiesRemaining", #enemies)
 			end
 		end
+	end
+
+	-- Spawn the level exit near the end, then wait for the current enemies to be cleared.
+	if levelDistance >= GameConfig.Progression.LevelLength - 220 and not levelPortal then
+		portalZ = -220
+		levelPortal = createLevelPortal(portalZ)
+	end
+	if levelPortal and levelPortal.PrimaryPart then
+		if levelPortal.PrimaryPart.Position.Z < (activeRoot and activeRoot.Position.Z - 38 or 0) then
+			levelPortal:PivotTo(levelPortal:GetPivot() + Vector3.new(0, 0, travel))
+			portalZ += travel
+		elseif #enemies == 0 and activePlayer and activeRoot then
+			finishLevel(activePlayer)
+		end
+	end
+
+	if activePlayer then
+		updateProgressAttributes(activePlayer)
 	end
 
 	-- Any enemy that gets past the player costs two wizards.
