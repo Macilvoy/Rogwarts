@@ -1,4 +1,4 @@
--- Lua smoke test for snapshot decoding, fallback geometry and camera cleanup. No engine rendering.
+-- Lua smoke test for snapshot decoding, avatar rig cloning and camera cleanup. No engine rendering.
 local R=dofile('tests/loadRules.lua')
 local function signal() return {Connect=function(self,f) self.fire=f end} end
 local vec={}
@@ -27,6 +27,20 @@ local remote={OnClientEvent=signal(),FireServer=empty}
 local player=node()
 player.PlayerGui=node()
 player.Character=node()
+local copies=0
+local function rig()
+	local m=node()
+	m.HumanoidRootPart={Size=v(2,2,1)}
+	m.Humanoid={HipHeight=2}
+	m.PrimaryPart=m.HumanoidRootPart
+	m.GetDescendants=function() return {} end
+	m.GetScale=function() return 1 end
+	m.ScaleTo=function(_,size) assert(size>0) end
+	m.Clone=function() copies=copies+1 return rig() end
+	return m
+end
+player.Character.Clone=rig
+player.Character.Archivable=false
 player.leaderstats=node()
 player.leaderstats.Coins=node()
 player.leaderstats.Coins.Value=0
@@ -69,17 +83,23 @@ for _,lane in ipairs({-12,0,13}) do
   for i=1,3 do
    R.step(s,math.clamp((s.distance>300 and 0 or lane)-s.x,-1,1),1/30)
   end
-  local o,b={},{}
+  local o,b,m={},{},{}
   for _,obj in ipairs(s.objects) do
+   if obj.at-s.distance<36 then
+    local k=#m
+    m[k+1],m[k+2],m[k+3],m[k+4]=obj.id,obj.x,obj.at,obj.windup or 0
+   end
    if obj.at<=s.distance+185 then table.insert(o,obj.id) table.insert(o,obj.value or obj.hp) end
   end
   for _,shot in ipairs(s.shots) do table.insert(b,string.pack("<I2i2i2",shot.id%65536,math.floor(shot.x*100),math.floor((s.distance-shot.at)*100))) end
   if not s.result then
-   send('Frame',s.distance,s.x,s.count,o,table.concat(b),s.event,s.notice,s.coins,s.boost)
+   send('Frame',s.distance,s.x,s.count,o,table.concat(b),s.event,s.notice,s.coins,s.boost,m,s.paused)
    for i=1,6 do step(1/60) end
   end
  end
  send('End',s.result,s.coins,s.kills,1,math.floor(s.distance/9),true,2,s.cause)
+ assert(workspace.CurrentCamera.FieldOfView==53 and copies>0 and player.Character.Archivable==false)
+ send("Home")
  assert(workspace.CurrentCamera.FieldOfView==70)
 end
 print('Three client runs passed')

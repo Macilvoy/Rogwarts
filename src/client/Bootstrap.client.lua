@@ -50,10 +50,14 @@ local function group(bottom)
 end
 local top,ts = group(false)
 local bottom,bs = group(true)
+local wallet,ws=group(false)
+wallet.AnchorPoint=Vector2.new(1,0)
+wallet.Position=UDim2.fromScale(1,0)
 local panelScale
 local function resize()
 	ts.Scale = math.clamp(math.min(screen.AbsoluteSize.X/420,screen.AbsoluteSize.Y/480),0.6,1.15)
 	bs.Scale = ts.Scale
+	ws.Scale=ts.Scale
 	if panelScale then panelScale.Scale=ts.Scale end
 end
 screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -88,22 +92,32 @@ end
 local toast = label(top,"",gold,200,119,390,36,16)
 toast.Visible = false
 local gems = label(bottom,"",rgb(218,177,255),200,-35,142,36,16)
-local earned = label(top,"",gold,200,69,186,29,15)
-local panel = label(screen,"",pale,0,0,354,248,18)
+local earned = label(wallet,"",gold,159,27,180,30,18)
+local edge=earned:FindFirstChildOfClass("UIStroke")
+if edge then edge.Enabled=false end
+local shade = Instance.new("Frame")
+shade.Size = UDim2.fromScale(1,1)
+shade.BackgroundColor3 = rgb(24,13,43)
+shade.BackgroundTransparency = 0.38
+shade.Visible = false
+shade.Parent = screen
+local panel = label(shade,"",pale,0,0,258,234,18)
 panel.Position = UDim2.fromScale(0.5,0.5)
+panel.BackgroundColor3 = rgb(50,96,182)
+panel.BackgroundTransparency = 0
 panel.Visible = false
 panelScale = Instance.new("UIScale",panel)
-local headline = label(panel,"",cyan,177,34,314,40,21)
-local results = label(panel,"",gold,177,91,314,58,17)
-local tip = label(panel,"",pale,177,149,314,36,13)
-local retry = label(panel,"TRY AGAIN",cyan,99,205,148,45,16,true)
-local camp = label(panel,"CAMP",pale,256,205,136,45,16,true)
-
+local results = label(panel,"",gold,129,40,232,54,25)
+local headline = label(panel,"",gold,129,110,232,75,24)
+local retry = label(panel,"TRY AGAIN",pale,129,190,216,55,24,true)
+retry.BackgroundColor3=rgb(69,191,55)
+for _,t in ipairs({results,headline,retry}) do
+	t.Font=Enum.Font.GothamBlack
+	t.TextStrokeTransparency=0.22
+end
 retry.Activated:Connect(function()
-	panel.Visible=false
-	channel:FireServer("Retry")
+	if panel.Visible then channel:FireServer("Retry") end
 end)
-local leave = label(bottom,"RETURN TO CAMP",pale,200,-28,166,38,14,true)
 local left = label(screen,"◀",cyan,0,0,76,64,28,true)
 local right = label(screen,"▶",cyan,0,0,76,64,28,true)
 left.Position,right.Position = UDim2.new(0,58,1,-86),UDim2.new(1,-58,1,-86)
@@ -114,6 +128,13 @@ local axis,stick,inputs = 0,0,{}
 local lastChange,clock,age,serverX,displayX = 0,0,0,0,0
 local fieldOfView,touchEnabled,noticeUntil
 local function message(text,seconds)
+	if not text:find("MAGE") then
+		toast.BackgroundTransparency=0.08
+		toast.TextStrokeTransparency=1
+		toast.TextColor3=gold
+	end
+	local border=toast:FindFirstChildOfClass("UIStroke")
+	if border then border.Enabled=toast.BackgroundTransparency<1 end
 	toast.Text = text
 	toast.Visible = true
 	noticeUntil = os.clock()+(seconds or 1.25)
@@ -128,15 +149,27 @@ end
 local function hud()
 	local rank = player:GetAttribute("ArmyRank") or 0
 	title.Text = "LEVEL  "..level.Value
+	title.Visible=not run
+	units.Visible=not run
+	balance.Parent=run and wallet or top
+	balance.Position=UDim2.fromOffset(run and 326 or 214,27)
+	balance.BackgroundColor3=run and rgb(29,112,196) or ink
+	gems.BackgroundColor3=balance.BackgroundColor3
+	gems.Parent=run and wallet or bottom
+	gems.Position=UDim2.fromOffset(run and 325 or 200,run and 71 or -35)
+	earned.Parent=wallet
+	earned.Position=UDim2.fromOffset(159,27)
+	earned.BackgroundTransparency=1
+	earned.TextStrokeTransparency=0.1
 	balance.Text = compact(coins.Value).." GOLD"
 	units.Text = (run and run.count or C.Army.StartingFollowers+rank).." MAGES"
-	progress.Visible,leave.Visible = run~=nil,run~=nil
-	left.Visible = run~=nil and Input.TouchEnabled
+	progress.Visible = run~=nil
+	left.Visible = run~=nil and not panel.Visible and Input.TouchEnabled
 	right.Visible = left.Visible
 	session.Visible = not panel.Visible and not run and player:GetAttribute("Storage")=="Session"
 	hint.Visible = not run
 	
-	gems.Visible = not run
+	gems.Visible = true
 	gems.Text = "◆  "..(player:GetAttribute("Gems") or 0).." GEMS"
 	earned.Visible = run~=nil
 	if not run then
@@ -144,7 +177,7 @@ local function hud()
 		if player:GetAttribute("Storage") then hint.Text = "Enter the arch   •   Best "..record.."%   •   Upgrade at kiosks" end
 	end
 end
-camp.Activated:Connect(function() panel.Visible=false hud() end)
+
 coins.Changed:Connect(hud)
 level.Changed:Connect(hud)
 local function updateStations()
@@ -179,6 +212,7 @@ local nextStationUpdate = 0
 hud()
 
 local function setInput()
+	if panel.Visible then return end
 	local x = stick
 	for _,dir in pairs(inputs) do x = x+dir end
 	x = math.clamp(x,-1,1)
@@ -202,7 +236,7 @@ local function steer(_,state,input)
 end
 for button,dir in pairs({[left]=-1,[right]=1}) do
 	button.InputBegan:Connect(function(input)
-		if run and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1) then
+		if run and not panel.Visible and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1) then
 			inputs[input] = dir
 			setInput()
 		end
@@ -220,7 +254,7 @@ end
 Input.WindowFocusReleased:Connect(release)
 Input.TextBoxFocused:Connect(release)
 Input.GamepadDisconnected:Connect(release)
-leave.Activated:Connect(function() channel:FireServer("Exit") end)
+
 
 local function start(s)
 	run = s
@@ -247,9 +281,11 @@ local function start(s)
 	crowd = Crowd.new(folder,player.Character)
 	view = View.new(folder)
 	hud()
-	message(Input.TouchEnabled and "Hold ◀ or ▶  •  Shoot gates to charge them" or "A / D   •   Line up shots to charge gates",2.5)
+	message(Input.TouchEnabled and "Hold ◀ or ▶ to steer" or "A / D   •   Steer to aim",1.5)
 end
-local function finish(reason,reward,kills,stage,score,record,crystals,cause)
+local function home()
+	panel.Visible,shade.Visible=false,false
+	GuiService.SelectedObject=nil
 	if not run then return end
 	Actions:UnbindAction("RunSteering")
 	run = nil
@@ -265,24 +301,37 @@ local function finish(reason,reward,kills,stage,score,record,crystals,cause)
 	GuiService.TouchControlsEnabled = touchEnabled
 	hud()
 	toast.Visible = false
-	if reason=="Clear" or reason=="Defeat" then
-		headline.Text = (reason=="Clear" and "LEVEL CLEAR" or record and "NEW BEST" or "RUN ENDED").."   "..score.."%"
-		results.Text = "+"..compact(reward).." gold   •   +"..crystals.." gems\nLevel "..stage.."    /    "..kills.." defeated"
-		local tips = {boss="Move to the center before the Warden.",stone="Break a softer wall or find a gap.",
-			wood="Start firing down one lane earlier.",mult="Charge multipliers above 1×.",add="Shoot a gate until it turns green."}
-		tip.Text = reason=="Clear" and "The next pass is open." or tips[cause] or "Sweep across the horde before contact."
-		retry.Text = reason=="Clear" and "NEXT LEVEL" or "TRY AGAIN"
-		panelScale.Scale = ts.Scale
-		panel.Visible = true
-		session.Visible = false
-	else
-		message("Back at camp   •   +"..reward.." gold",2)
-	end
 end
-local function frame(distance,x,count,objects,bolts,event,notice,gain,boost)
+local function finish(reason,reward,kills,stage,score,record,crystals)
 	if not run then return end
+	if reason~="Defeat" and reason~="Clear" then home() return end
+	Actions:UnbindAction("RunSteering")
+	axis,stick,inputs=0,0,{}
+	toast.Visible=false
+	left.Visible,right.Visible=false,false
+	percent.Text=score.."%"
+	fill.Size=UDim2.fromScale(1,score/100)
+	if reason=="Defeat" then
+		crowd:update(0,displayX,0,clock,true)
+		units.Text="0 MAGES"
+	end
+	results.Text="+"..compact(reward).." GOLD"..(crystals>0 and "   +"..crystals.." ◆" or "")
+	headline.Text=(reason=="Clear" and "LEVEL CLEAR" or record and "NEW BEST!" or "DISTANCE").."\n"..score.."%"
+	retry.Text=reason=="Clear" and "BACK TO CAMP" or "TRY AGAIN"
+	panelScale.Scale=ts.Scale
+	shade.Visible,panel.Visible=true,true
+	if Input.GamepadEnabled then GuiService.SelectedObject=retry end
+end
+local function frame(distance,x,count,objects,bolts,event,notice,gain,boost,movers,paused)
+	if not run or panel.Visible then return end
 	serverX,age = x,0
 	snapshotDistance = distance
+	run.paused=paused
+	if paused then run.distance=distance end
+	for i=1,#movers,4 do
+		local o=track[movers[i]]
+		o.nextX,o.nextAt,o.windup=movers[i+1],movers[i+2],movers[i+3]
+	end
 	run.count,run.objects,run.shots = count,{},{}
 	for i=1,#objects,2 do
 		local o = track[objects[i]]
@@ -297,7 +346,14 @@ local function frame(distance,x,count,objects,bolts,event,notice,gain,boost)
 	earned.Text = "+"..compact(gain).." GOLD"..(boost>distance and "   •   2× DMG" or "")
 	percent.Text = math.floor(100*distance/C.Progression.LevelLength).."%"
 	if event~=run.event then
-		message(notice)
+		if notice:find("MAGE") then
+			toast.BackgroundTransparency=1
+			toast.TextStrokeTransparency=0.12
+			toast.TextColor3=notice:sub(1,1)=="-" and rgb(255,87,61) or gold
+			message(notice,0.55)
+		else
+			message(notice,1.2)
+		end
 	elseif distance>=202 and distance<205 and not run.taught then
 		run.taught=true
 		message("Clear a lane to charge the gate behind it",2)
@@ -306,10 +362,10 @@ local function frame(distance,x,count,objects,bolts,event,notice,gain,boost)
 	units.Text = count.." MAGES"
 	if distance>=770 and distance<797 and not run.warned then
 		run.warned = true
-		message("WARDEN   •   Focus fire down the center",2.25)
+		message("WARDEN   •   Keep your spells on target",1.5)
 	end
 end
-local handlers = {Start=start,Frame=frame,End=finish,Message=message}
+local handlers = {Start=start,Frame=frame,End=finish,Message=message,Home=home}
 channel.OnClientEvent:Connect(function(cmd,...)
 	handlers[cmd](...)
 end)
@@ -319,14 +375,15 @@ RunService:BindToRenderStep("StarfallCamera",Enum.RenderPriority.Camera.Value+1,
 		nextStationUpdate = os.clock()+1
 	end
 	if noticeUntil and os.clock()>noticeUntil then toast.Visible = false noticeUntil = nil end
-	if not run then return end
+	if not run or panel.Visible then return end
 	local camera = workspace.CurrentCamera
 	clock = clock+dt
 	local step = math.min(dt,math.max(0,0.15-age))
 	age = age+dt
-	local target = snapshotDistance+math.min(age,0.15)*C.Movement.ForwardSpeed
-	local errorZ = target-(run.distance+step*C.Movement.ForwardSpeed)
-	local advance = math.max(0,step*C.Movement.ForwardSpeed+errorZ*math.min(1,dt*14))
+	local speed = run.paused and 0 or C.Movement.ForwardSpeed
+	local target = snapshotDistance+math.min(age,0.15)*speed
+	local errorZ = target-(run.distance+step*speed)
+	local advance = math.max(0,step*speed+errorZ*math.min(1,dt*14))
 	run.distance = math.min(C.Progression.LevelLength,run.distance+advance)
 	for _,b in ipairs(run.shots) do
 		b.at = b.at+step*C.Combat.ProjectileSpeed+advance
@@ -335,14 +392,24 @@ RunService:BindToRenderStep("StarfallCamera",Enum.RenderPriority.Camera.Value+1,
 	if axis==0 and os.clock()-lastChange>0.18 then
 		displayX = displayX+(serverX-displayX)*(1-math.exp(-12*dt))
 	end
-	crowd:update(dt,displayX,run.count,clock)
+	for _,o in ipairs(run.objects) do
+		if o.nextX then
+			local blend=1-math.exp(-dt*19)
+			o.x=o.x+(o.nextX-o.x)*blend
+			o.at=o.at+(o.nextAt-o.at)*blend
+		end
+	end
+	crowd:update(dt,displayX,run.count,clock,run.paused)
 	run.aimX = displayX
 	view:update(dt,run)
 	local aspect = camera.ViewportSize.X/math.max(1,camera.ViewportSize.Y)
-	local zoom = math.clamp(1.12/aspect,1,2.3)
-	local pan = displayX*0.22
-	camera.FieldOfView = 60
-	camera.CFrame = CFrame.lookAt(Vector3.new(pan,600+23*zoom,33*zoom),Vector3.new(pan,600,-21*zoom))
+	local spread=math.max(0,math.sqrt(Rules.visible(run.count))-1.42)
+	local zoom=math.clamp(1.23/aspect,1,2.6)
+	local back=(14.4+2.8*spread)*zoom
+	run.back=(run.back or back)+(back-(run.back or back))*(1-math.exp(-dt*6))
+	local pan=displayX*0.40
+	camera.FieldOfView=53
+	camera.CFrame=CFrame.lookAt(Vector3.new(pan,600+run.back*0.54,run.back),Vector3.new(pan,600,-run.back*0.87))
 	camera.Focus = CFrame.new(pan,600,-15)
 	fill.Size = UDim2.fromScale(1,run.distance/C.Progression.LevelLength)
 end)

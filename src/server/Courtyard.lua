@@ -3,12 +3,12 @@
 local Courtyard = {}
 local V = Vector3.new
 local rgb = Color3.fromRGB
-local stone = rgb(66, 71, 108)
-local slate = rgb(39, 41, 72)
-local paving = rgb(117, 125, 159)
+local stone = rgb(168, 99, 52)
+local slate = rgb(85, 49, 47)
+local paving = rgb(220, 151, 86)
 local brass = rgb(234, 176, 83)
-local silk = rgb(104, 57, 186)
-local mint = rgb(78, 255, 217)
+local silk = rgb(38, 128, 150)
+local mint = rgb(135, 242, 198)
 local amber = rgb(255, 207, 105)
 local glow = Enum.Material.Neon
 
@@ -48,7 +48,7 @@ function Courtyard.build()
 		light.Parent = shard
 	end
 
-	block("Court", V(96, 6, 78), 0, -3, 39, stone, Enum.Material.Slate, true)
+	block("Court", V(96, 6, 78), 0, -3, 39, stone, Enum.Material.WoodPlanks, true)
 	fence(0, 77, 96, 2)
 	for side = -1, 1, 2 do
 		fence(47 * side, 39, 2, 78)
@@ -59,7 +59,7 @@ function Courtyard.build()
 	block("Threshold", V(32, 32, 1), 0, 16, -7, stone, nil, true).Transparency = 1
 
 	for i = 0, 12 do
-		block("Flagstone", V(21, 0.1, 5.86), 0, 0.01, 3 + i * 6, paving)
+		block("Flagstone", V(21, 0.1, 5.86), 0, 0.01, 3 + i * 6, paving,Enum.Material.Wood)
 	end
 	for side = -1, 1, 2 do
 		block("Inlay", V(0.3, 0.1, 78), side * 10.9, 0.02, 39, brass)
@@ -105,9 +105,14 @@ function Courtyard.build()
 
 	block("Bridge", V(40, 3, 84), 0, -1.5, -42, slate, nil, true)
 	for i = 1, 10 do
-		block("BridgeTile", V(38, 0.1, 7.8), 0, 0, -8*i + 4, stone)
+		block("BridgeTile", V(38, 0.1, 7.8), 0, 0, -8*i + 4, paving,Enum.Material.Wood)
 	end
-	block("StartLine", V(32, 0.2, 1), 0, 0.1, 3, mint, glow)
+	for i=0,15 do
+		for j=0,1 do
+			local color=(i+j)%2==0 and rgb(255,250,231) or rgb(33,24,38)
+			block("StartLine",V(2,0.16,2),i*2-15,0.1,2+j*2,color)
+		end
+	end
 	local sign = block("Runway", V(25, 4.5, 1), 0, 14.5, 2, slate)
 	local surface = Instance.new("SurfaceGui")
 	surface.Face = Enum.NormalId.Back
@@ -138,14 +143,14 @@ function Courtyard.build()
 	local function kiosk(kind,title,x,z,color)
 		local side = x<0 and -1 or 1
 		local chest = kind=="Chest"
-		local part = block(kind,V(5,3,7),x,1.5,z,slate,nil,true)
+		local part = block(kind,V(5,3,7),x,1.5,z,slate,Enum.Material.Wood,true)
 		block("Gilt",V(5.2,0.28,7.2),x,3,z,brass)
 		block("Plinth",V(5.4,0.3,7.4),x,0.15,z,color,glow)
 		if chest then
 			block("Lid",V(5,1.4,7),x,3.6,z,silk)
 			block("Clasp",V(0.5,1.3,1.4),x-side*2.55,3,z,amber,glow)
 		else
-			block("Tablet",V(1,8,7),x+side*2,5,z,slate,nil,true)
+			block("Tablet",V(1,9,9),x+side*2,5,z,color,nil,true)
 			block("Crest",V(1.3,0.32,7.4),x+side*2,9,z,color,glow)
 			crystal(x,5.3,z,color,2)
 		end
@@ -185,8 +190,8 @@ function Courtyard.build()
 		prompt.Parent = part
 		stations[kind] = {prompt=prompt,part=part}
 	end
-	kiosk("Damage","WAND POWER",-21,32,amber)
-	kiosk("Rate","CASTING SPEED",-21,48,mint)
+	kiosk("Damage","WAND POWER",-21,32,rgb(255,96,74))
+	kiosk("Rate","CASTING SPEED",-21,48,rgb(80,187,255))
 	kiosk("Revenue","GOLD PER KILL",21,32,amber)
 	kiosk("Army","STARTING MAGES",21,48,rgb(208,164,255))
 	kiosk("Chest","STAR CHEST",-21,64,mint)

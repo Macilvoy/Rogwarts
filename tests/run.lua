@@ -70,3 +70,28 @@ for n=1,12 do
 	end
 end
 print("Run simulation passed")
+
+local shapes={}
+for _,o in ipairs(R.new(1,0,0).objects) do
+	if o.value then shapes[o.at]=(shapes[o.at] or 0)+1 end
+end
+assert(shapes[126]==3 and shapes[294]==1 and shapes[629]==2)
+local pursuit=R.new(1,2,0)
+local attacker={at=21,x=7,width=4,hp=9999,kind="goblin"}
+pursuit.objects={attacker}
+for _=1,36 do step(pursuit,0) end
+assert(attacker.x<7 and pursuit.count==3 and not pursuit.paused)
+for _,kind in ipairs({"ogre","boss"}) do
+	local fight=R.new(1,8,0)
+	local giant={at=33,x=0,width=12,hp=100000,kind=kind}
+	fight.objects={giant}
+	for _=1,92 do step(fight,0) end
+	assert(fight.paused and fight.distance==0 and fight.count>0 and fight.count<10)
+	local after=fight.count
+	for _=1,38 do step(fight,0) end
+	assert(fight.count<after and fight.distance==0 and giant.hp<100000)
+	giant.hp=1
+	for _=1,20 do step(fight,0) end
+	assert(not fight.paused and fight.distance>0 and fight.kills==1)
+end
+print("Gate widths, pursuit, repeated attacks, boss stops and resume passed")

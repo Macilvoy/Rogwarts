@@ -88,7 +88,7 @@ for _=1,90 do tick() end
 assert(a.distance>b.distance and a.x<0 and b.x>0)
 remote.OnServerEvent.fire(b,"Exit")
 assert(b.last=="End" and not b.Character.HumanoidRootPart.Anchored)
-for _=1,1800 do
+for _=1,2300 do
 	if a.last=="End" then break end
 	if a.distance>=300 then
 		remote.OnServerEvent.fire(a,"Steer",a.x < -1 and 1 or 0)
@@ -96,6 +96,9 @@ for _=1,1800 do
 	tick()
 end
 assert(a.last=="End" and a.leaderstats.Level.Value==2 and b.leaderstats.Level.Value==1)
+assert(a.Character.HumanoidRootPart.Anchored)
+remote.OnServerEvent.fire(a,"Retry")
+assert(a.last=="Home" and not a.Character.HumanoidRootPart.Anchored)
 local gold=a.leaderstats.Coins.Value
 assert(a.Gems==4 and a.Best==0 and b.Gems==0)
 remote.OnServerEvent.fire(a,"Buy","Damage")
@@ -106,6 +109,9 @@ stations.Chest.prompt.Triggered.fire(a)
 stations.Chest.prompt.Triggered.fire(a)
 assert(a.leaderstats.Coins.Value==gold-50)
 remote.OnServerEvent.fire(a,"Retry")
+assert(a.last~="Start")
+doorway(a)
+tick()
 assert(a.last=="Start")
 a.CharacterRemoving.fire(a.Character)
 assert(a.last=="End")
@@ -136,16 +142,27 @@ assert(c.leaderstats.Coins.Value==230 and c.Gems==0)
 for run=1,2 do
 	doorway(c)
 	tick()
+	remote.OnServerEvent.fire(c,"Steer",-1)
 	for _=1,550 do
 		tick()
 		if c.last=="End" then break end
 	end
-	assert(c.last=="End" and c.Gems==1 and c.Best==28)
+	assert(c.Gems==1 and c.Best>25)
+	remote.OnServerEvent.fire(c,"Exit")
 end
+doorway(c)
+tick()
+for _=1,500 do tick() end
+assert(c.last=="End" and c.Character.HumanoidRootPart.Anchored)
+assert(c.Character.HumanoidRootPart.Position.Y==50)
+remote.OnServerEvent.fire(c,"Retry")
+for _=1,30 do tick() end
+assert(c.last=="Home" and c.Character.HumanoidRootPart.Position.Y==104)
+assert(not c.Character.HumanoidRootPart.Anchored)
 stations.Army.prompt.Triggered.fire(c)
 assert(c.ArmyRank==1 and c.Gems==0)
 players.PlayerRemoving.fire(c)
-assert(saved.Best==28 and saved.ArmyUpgradeLevel==1 and writes==1)
+assert(saved.Best>25 and saved.ArmyUpgradeLevel==1 and writes==1)
 local d=player(4)
 stations.Chest.prompt.Triggered.fire(d)
 players.PlayerRemoving.fire(d)

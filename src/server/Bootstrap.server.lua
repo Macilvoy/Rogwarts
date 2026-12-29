@@ -63,8 +63,8 @@ local function finish(player,p,reason)
 	if reason=="Clear" then
 		p.level,p.best,p.dirty = p.level+1,0,true
 	end
-	p.retry = reason=="Clear" or reason=="Defeat"
-	if p.character and p.character.Parent then home(p.character) end
+	p.awaiting = reason=="Clear" or reason=="Defeat"
+	if not p.awaiting and p.character and p.character.Parent then home(p.character) end
 	sync(player,p)
 	channel:FireClient(player,"End",reason,run.coins,run.kills,run.level,progress,progress>run.previous,
 		run.gems,run.cause)
@@ -92,6 +92,10 @@ local function join(player)
 	player.CharacterRemoving:Connect(function(character)
 		if p.character==character then
 			p.character = nil
+			if p.awaiting then
+				p.awaiting=false
+				channel:FireClient(player,"Home")
+			end
 			finish(player,p,"Reset")
 		end
 	end)
@@ -121,7 +125,7 @@ end
 
 local function enter(player,p,root)
 	p.run = Rules.new(p.level,p.Army,p.Damage,p.Rate,p.Revenue)
-	p.run.previous,p.run.gems,p.retry = p.best,0,false
+	p.run.previous,p.run.gems,p.awaiting = p.best,0,false
 	p.axis,p.frames = 0,0
 	root.Anchored = true
 	-- Park the avatar under the courtyard. Only its owner renders the runway.
@@ -149,7 +153,7 @@ end
 for kind,station in pairs(stations) do
 	station.prompt.Triggered:Connect(function(player)
 		local p = profiles[player]
-		if not p or not p.ready or p.run or not p.character then return end
+		if not p or not p.ready or p.run or p.awaiting or not p.character then return end
 		local root = p.character:FindFirstChild("HumanoidRootPart")
 		if not root or (root.Position-station.part.Position).Magnitude>13 then return end
 		if kind=="Chest" then
@@ -175,15 +179,15 @@ channel.OnServerEvent:Connect(function(player,cmd,value)
 		p.axis = math.clamp(value,-1,1)
 	elseif cmd=="Exit" and p.run then
 		finish(player,p,"Returned")
-	elseif cmd=="Retry" and p.ready and p.retry and not p.run and p.character then
-		local root = p.character:FindFirstChild("HumanoidRootPart")
-		local humanoid = p.character:FindFirstChildOfClass("Humanoid")
-		if root and humanoid and humanoid.Health>0 then enter(player,p,root) end
+	elseif cmd=="Retry" and p.ready and p.awaiting and p.character then
+		p.awaiting=false
+		home(p.character)
+		channel:FireClient(player,"Home")
 	end
 end)
 
 local function tickPlayer(player,p,dt)
-	if not p.ready or not p.client or not p.character then return end
+	if p.awaiting or not p.ready or not p.client or not p.character then return end
 	local root = p.character:FindFirstChild("HumanoidRootPart")
 	local humanoid = p.character:FindFirstChildOfClass("Humanoid")
 	if not root or not humanoid or humanoid.Health<=0 then
@@ -220,16 +224,20 @@ local function tickPlayer(player,p,dt)
 	elseif p.frames%3==0 then
 		sync(player,p)
 		-- Send only visible obstacles and pack each bolt into six bytes.
-		local objects, bolts = {},{}
+		local objects, bolts, movers = {},{},{}
 		for _,o in ipairs(s.objects) do
 			if o.at>s.distance+185 then break end
 			table.insert(objects,o.id)
 			table.insert(objects,o.value or o.hp)
+			if o.at-s.distance<36 and (o.kind=="goblin" or o.kind=="guard" or o.kind=="boss" or o.kind=="ogre") then
+				local n=#movers
+				movers[n+1],movers[n+2],movers[n+3],movers[n+4]=o.id,o.x,o.at,o.windup or 0
+			end
 		end
 		for _,b in ipairs(s.shots) do
 			table.insert(bolts,string.pack("<I2i2i2",b.id%65536,math.floor(b.x*100),math.floor((s.distance-b.at)*100)))
 		end
-		channel:FireClient(player,"Frame",s.distance,s.x,s.count,objects,table.concat(bolts),s.event,s.notice,s.coins,s.boost)
+		channel:FireClient(player,"Frame",s.distance,s.x,s.count,objects,table.concat(bolts),s.event,s.notice,s.coins,s.boost,movers,s.paused)
 	end
 end
 

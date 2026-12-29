@@ -14,6 +14,7 @@ for i=1,36 do
 end
 
 function Rules.slot(i,count)
+	if count==2 then return i==1 and -1.5 or 1.5,0 end
 	local p = slots[i]
 	return p[1],p[2]+1.01*math.sqrt(Rules.visible(count)-1)
 end
@@ -52,8 +53,13 @@ function Rules.new(level,army,damage,rate,revenue)
 			end
 		end
 	end
-	local function choices(at,a,b,c)
-		for i,value in ipairs({a,b,c}) do put(at,"add",(i-2)*lane,lane,0,value) end
+	local function gates(at,...)
+		local row = {...}
+		local width = 40/#row
+		for i,gate in ipairs(row) do
+			local mult = type(gate)=="table"
+			put(at,mult and "mult" or "add",(i-0.5)*width-20,width,0,mult and gate[1] or gate)
+		end
 	end
 	local function barricade(at,values)
 		for i,hp in ipairs(values) do
@@ -63,19 +69,18 @@ function Rules.new(level,army,damage,rate,revenue)
 	-- Earlier objects shield the row behind them. Keep rows ordered by distance.
 	put(44,"wood",0,8,32)
 	wave(73,1)
-	choices(126,variant==1 and -3 or 2,-9,variant==1 and 2 or -7)
+	gates(126,variant==1 and -3 or 5,-9,variant==1 and 5 or -7)
 	wave(185,3)
 	barricade(252,variant==2 and {420,190,300} or {180,480,320})
 	put(261,"rune",-lane,10,0)
-	put(294,"mult",0,40,0,0.75)
+	gates(294,{0.75})
 	wave(353,4,true)
 	put(409,"ogre",0,11,640)
-	put(449,"add",0,40,0,-6)
+	gates(449,-6)
 	barricade(506,variant==0 and {640,0,560} or {0,720,460})
 	put(517,"rune",variant==0 and 0 or -lane,10,0)
 	wave(568,3,true)
-	put(629,"mult",-10,20,0,0)
-	put(629,"add",10,20,0,3)
+	gates(629,{0},3)
 	barricade(693,{850,330,560})
 	put(710,"rune",0,10,0)
 	wave(750,4,true)
@@ -109,13 +114,7 @@ end
 
 local function cross(s,o)
 	local old = s.count
-	if o.kind=="boss" then
-		s.count = 0
-		notify(s,"The Warden held the pass")
-	elseif o.kind=="goblin" or o.kind=="guard" or o.kind=="ogre" then
-		if math.abs(s.x-o.x)>o.width/2+math.sqrt(Rules.visible(old)-1) then return end
-		s.count = old-(o.kind=="ogre" and 8 or o.kind=="guard" and 2 or 1)
-	elseif s.x<o.x-o.width/2 or s.x>=o.x+o.width/2 then
+	if s.x<o.x-o.width/2 or s.x>=o.x+o.width/2 then
 		return
 	elseif o.kind=="rune" then
 		s.boost = s.distance+108
@@ -130,7 +129,7 @@ local function cross(s,o)
 	end
 	s.count = math.max(0,math.min(C.Army.Limit,s.count))
 	if old~=s.count then
-		notify(s,string.format("%+d MAGES",s.count-old))
+		notify(s,string.format("%+d %s",s.count-old,math.abs(s.count-old)==1 and "MAGE" or "MAGES"))
 		if s.count==0 then s.cause=o.kind end
 	end
 end
@@ -149,10 +148,58 @@ local function cast(s)
 	end
 end
 
+local function approach(x,target,speed)
+	return x+math.max(-speed,math.min(speed,target-x))
+end
+
+-- Giants close the distance on a stationary bridge. Each has its own
+-- wind-up, so a lethal volley can interrupt an attack before it lands.
+local function advance(s,dt)
+	local stop
+	for _,o in ipairs(s.objects) do
+		if o.at>s.distance+34 then break end
+		if o.kind=="boss" or o.kind=="ogre" then
+			stop=o
+			break
+		end
+	end
+	s.paused = stop~=nil
+	local travel = s.paused and 0 or dt*C.Movement.ForwardSpeed
+	s.distance = math.min(C.Progression.LevelLength,s.distance+travel)
+	for _,o in ipairs(s.objects) do
+		local gap = o.at-s.distance
+		if gap>35 then break end
+		local big = o==stop
+		if big or ((o.kind=="goblin" or o.kind=="guard") and gap<24) then
+			o.x = approach(o.x,s.x,dt*(big and 13 or 6))
+			if big then o.at=math.max(s.distance+8,o.at-dt*12) end
+			local reach = big and 8.1 or 4.5
+			local close = math.abs(o.x-s.x)<o.width/2+math.sqrt(Rules.visible(s.count))
+			if o.at-s.distance<=reach and close then
+				o.windup=(o.windup or 0)+dt
+			else
+				o.windup=0
+			end
+		end
+	end
+	return travel
+end
+
+local function attack(s,o)
+	local big=o.kind=="boss" or o.kind=="ogre"
+	if not o.windup or o.windup<(big and 0.78 or 0.16) then return end
+	local loss=({boss=3,ogre=2,guard=2,goblin=1})[o.kind]
+	loss=math.min(loss,s.count)
+	s.count=s.count-loss
+	if s.count==0 then s.cause=o.kind end
+	notify(s,"-"..loss..(loss==1 and " MAGE" or " MAGES"))
+	o.windup=big and -0.42 or -1
+end
+
 function Rules.step(s,axis,dt)
 	if s.result then return end
 	s.x = Rules.steer(s.x,axis,dt)
-	s.distance = math.min(C.Progression.LevelLength,s.distance+dt*C.Movement.ForwardSpeed)
+	local travel = advance(s,dt)
 	s.cooldown = s.cooldown-dt
 	if s.cooldown<=0 and #s.objects>0 then
 		s.cooldown = s.cooldown+s.interval
@@ -161,12 +208,14 @@ function Rules.step(s,axis,dt)
 	for i=#s.shots,1,-1 do
 		local b = s.shots[i]
 		local prev = b.at
-		b.at = prev+dt*(C.Combat.ProjectileSpeed+C.Movement.ForwardSpeed)
+		b.at = prev+dt*C.Combat.ProjectileSpeed+travel
 		local consumed = b.at-s.distance>C.Combat.ProjectileRange
 		for _,o in ipairs(s.objects) do
 			if o.at>b.at or o.at-s.distance>C.Combat.ProjectileRange then break end
 			if not o.dead and o.kind~="rune" and o.at>=prev and b.x>=o.x-o.width/2 and b.x<o.x+o.width/2 then
-				hit(s,o,b.damage)
+				if (o.kind~="boss" and o.kind~="ogre") or s.paused then
+					hit(s,o,b.damage)
+				end
 				consumed = true
 				break
 			end
@@ -178,8 +227,9 @@ function Rules.step(s,axis,dt)
 	end
 	for i=#s.objects,1,-1 do
 		local o = s.objects[i]
+		if not o.dead and s.count>0 then attack(s,o) end
 		if o.dead or o.at<=s.distance then
-			if not o.dead and s.count>0 then cross(s,o) end
+			if not o.dead and s.count>0 and o.kind~="goblin" and o.kind~="guard" then cross(s,o) end
 			table.remove(s.objects,i)
 		end
 	end
