@@ -39,6 +39,9 @@ local function createHud()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "RogwartsHUD"
 	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 50
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = playerGui
 
 	local counter = Instance.new("TextLabel")
@@ -75,8 +78,9 @@ local function createHud()
 	local coinsLabel = Instance.new("TextLabel")
 	coinsLabel.Name = "Coins"
 	coinsLabel.Position = UDim2.fromOffset(24, 178)
-	coinsLabel.Size = UDim2.fromOffset(250, 38)
-	coinsLabel.BackgroundTransparency = 1
+	coinsLabel.Size = UDim2.fromOffset(250, 42)
+	coinsLabel.BackgroundColor3 = Color3.fromRGB(31, 24, 48)
+	coinsLabel.BackgroundTransparency = 0.12
 	coinsLabel.TextColor3 = Color3.fromRGB(255, 215, 90)
 	coinsLabel.Font = Enum.Font.GothamBlack
 	coinsLabel.TextScaled = true
@@ -86,7 +90,7 @@ local function createHud()
 	levelLabel.Name = "Level"
 	levelLabel.AnchorPoint = Vector2.new(0.5, 0)
 	levelLabel.Position = UDim2.new(0.5, 0, 0, 22)
-	levelLabel.Size = UDim2.fromOffset(300, 42)
+	levelLabel.Size = UDim2.fromOffset(340, 46)
 	levelLabel.BackgroundColor3 = Color3.fromRGB(31, 24, 48)
 	levelLabel.BackgroundTransparency = 0.12
 	levelLabel.TextColor3 = Color3.fromRGB(240, 235, 255)
@@ -97,8 +101,8 @@ local function createHud()
 	local progressBack = Instance.new("Frame")
 	progressBack.Name = "LevelProgressBack"
 	progressBack.AnchorPoint = Vector2.new(0.5, 0)
-	progressBack.Position = UDim2.new(0.5, 0, 0, 68)
-	progressBack.Size = UDim2.fromOffset(300, 14)
+	progressBack.Position = UDim2.new(0.5, 0, 0, 74)
+	progressBack.Size = UDim2.fromOffset(340, 18)
 	progressBack.BackgroundColor3 = Color3.fromRGB(45, 38, 58)
 	progressBack.BorderSizePixel = 0
 	progressBack.Parent = gui
@@ -112,8 +116,8 @@ local function createHud()
 	local levelMessage = Instance.new("TextLabel")
 	levelMessage.Name = "LevelMessage"
 	levelMessage.AnchorPoint = Vector2.new(0.5, 0)
-	levelMessage.Position = UDim2.new(0.5, 0, 0, 92)
-	levelMessage.Size = UDim2.fromOffset(420, 44)
+	levelMessage.Position = UDim2.new(0.5, 0, 0, 100)
+	levelMessage.Size = UDim2.fromOffset(480, 48)
 	levelMessage.BackgroundTransparency = 1
 	levelMessage.TextColor3 = Color3.fromRGB(130, 255, 190)
 	levelMessage.Font = Enum.Font.GothamBlack
@@ -131,8 +135,10 @@ local function createHud()
 		coinsLabel.Text = "COINS  " .. tostring(player:GetAttribute("Coins") or 0)
 	end
 	local function updateLevel()
-		levelLabel.Text = "LEVEL  " .. tostring(player:GetAttribute("Level") or 1)
-		progressFill.Size = UDim2.fromScale(math.clamp(player:GetAttribute("LevelProgress") or 0, 0, 1), 1)
+		local level = player:GetAttribute("Level") or 1
+		local progress = math.clamp(player:GetAttribute("LevelProgress") or 0, 0, 1)
+		levelLabel.Text = "LEVEL  " .. tostring(level) .. "   •   " .. tostring(math.floor(progress * 100)) .. "%"
+		progressFill.Size = UDim2.fromScale(progress, 1)
 	end
 	player:GetAttributeChangedSignal("FollowerCount"):Connect(updateCount)
 	player:GetAttributeChangedSignal("GateResult"):Connect(function()
