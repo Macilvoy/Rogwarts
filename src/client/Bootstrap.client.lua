@@ -52,6 +52,16 @@ local function createHud()
 	counter.Font = Enum.Font.GothamBlack
 	counter.TextScaled = true
 	counter.Parent = gui
+	local resultLabel = Instance.new("TextLabel")
+	resultLabel.Name = "GateResult"
+	resultLabel.Position = UDim2.fromOffset(24, 96)
+	resultLabel.Size = UDim2.fromOffset(300, 42)
+	resultLabel.BackgroundTransparency = 1
+	resultLabel.TextColor3 = Color3.fromRGB(255, 230, 130)
+	resultLabel.Font = Enum.Font.GothamBold
+	resultLabel.TextScaled = true
+	resultLabel.Text = ""
+	resultLabel.Parent = gui
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 12)
 	corner.Parent = counter
@@ -60,7 +70,11 @@ local function createHud()
 		counter.Text = "WIZARDS  " .. tostring(player:GetAttribute("FollowerCount") or 4)
 	end
 	player:GetAttributeChangedSignal("FollowerCount"):Connect(updateCount)
+	player:GetAttributeChangedSignal("GateResult"):Connect(function()
+		resultLabel.Text = tostring(player:GetAttribute("GateResult") or "")
+	end)
 	updateCount()
+	resultLabel.Text = tostring(player:GetAttribute("GateResult") or "")
 end
 
 createHud()
