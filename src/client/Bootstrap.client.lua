@@ -288,13 +288,17 @@ local function createHud()
 		button.Visible = UserInputService.TouchEnabled
 		button.Parent = gui
 		addCardStyle(button, 52, Color3.fromRGB(175, 150, 235))
-		button.MouseButton1Down:Connect(function()
-			held[keyCode] = true
-			sendAxisIfChanged()
+		button.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+				held[keyCode] = true
+				sendAxisIfChanged()
+			end
 		end)
-		button.MouseButton1Up:Connect(function()
-			held[keyCode] = nil
-			sendAxisIfChanged()
+		button.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+				held[keyCode] = nil
+				sendAxisIfChanged()
+			end
 		end)
 		button.MouseLeave:Connect(function()
 			if held[keyCode] then
