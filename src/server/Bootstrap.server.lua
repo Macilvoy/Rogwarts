@@ -321,6 +321,7 @@ local function updateProgressAttributes(player: Player)
 end
 
 local function finishLevel(player: Player)
+	local killBonus = levelKills * 5
 	currentLevel += 1
 	levelDistance = 0
 	levelKills = 0
@@ -330,7 +331,7 @@ local function finishLevel(player: Player)
 	workspace:SetAttribute("EnemiesRemaining", 0)
 	if levelPortal then levelPortal:Destroy() end
 	levelPortal = nil
-	local reward = GameConfig.Progression.LevelCompletionCoins + levelKills * 5
+	local reward = GameConfig.Progression.LevelCompletionCoins + killBonus
 	coinsByPlayer[player] = (coinsByPlayer[player] or 0) + reward
 	player:SetAttribute("LevelMessage", "LEVEL COMPLETE! +" .. tostring(reward) .. " COINS")
 	updateProgressAttributes(player)
