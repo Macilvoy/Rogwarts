@@ -78,6 +78,7 @@ local coinsByPlayer: { [Player]: number } = {}
 local damageUpgradeByPlayer: { [Player]: number } = {}
 local armyUpgradeByPlayer: { [Player]: number } = {}
 local profileReadyByPlayer: { [Player]: boolean } = {}
+local profileSaveAllowedByPlayer: { [Player]: boolean } = {}
 local levelPortal: Model? = nil
 local portalZ = -220
 
@@ -368,7 +369,7 @@ local function updateProgressAttributes(player: Player)
 end
 
 local function saveProfile(player: Player)
-	if not profileReadyByPlayer[player] then return end
+	if not profileReadyByPlayer[player] or not profileSaveAllowedByPlayer[player] then return end
 	local data = {
 		Coins = coinsByPlayer[player] or 0,
 		DamageUpgradeLevel = damageUpgradeByPlayer[player] or 0,
@@ -387,10 +388,19 @@ local function loadProfile(player: Player)
 		return profileStore:GetAsync("player_" .. tostring(player.UserId))
 	end)
 	if success and type(data) == "table" then
+		profileSaveAllowedByPlayer[player] = true
 		coinsByPlayer[player] = math.max(0, tonumber(data.Coins) or 0)
 		damageUpgradeByPlayer[player] = math.clamp(math.floor(tonumber(data.DamageUpgradeLevel) or 0), 0, 50)
 		armyUpgradeByPlayer[player] = math.clamp(math.floor(tonumber(data.ArmyUpgradeLevel) or 0), 0, 50)
+	elseif success then
+		-- A nil result is a genuinely new profile and is safe to save.
+		profileSaveAllowedByPlayer[player] = true
+		coinsByPlayer[player] = 0
+		damageUpgradeByPlayer[player] = 0
+		armyUpgradeByPlayer[player] = 0
 	elseif not success then
+		-- Do not overwrite a possibly existing profile after a transient read failure.
+		profileSaveAllowedByPlayer[player] = false
 		warn("[Rogwarts] Could not load player data for " .. player.Name .. ": " .. tostring(data))
 		coinsByPlayer[player] = 0
 		damageUpgradeByPlayer[player] = 0
@@ -527,6 +537,7 @@ Players.PlayerRemoving:Connect(function(player)
 	damageUpgradeByPlayer[player] = nil
 	armyUpgradeByPlayer[player] = nil
 	profileReadyByPlayer[player] = nil
+	profileSaveAllowedByPlayer[player] = nil
 	squadsByPlayer[player] = nil
 	local folder = squadsFolder:FindFirstChild(tostring(player.UserId))
 	if folder then folder:Destroy() end
