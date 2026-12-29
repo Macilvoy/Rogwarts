@@ -123,6 +123,7 @@ createSection(-sectionLength * 2)
 
 local steeringByPlayer: { [Player]: number } = {}
 local squadsByPlayer: { [Player]: { Model } } = {}
+local laneZByPlayer: { [Player]: number } = {}
 
 steeringRemote.OnServerEvent:Connect(function(player: Player, axis: any)
 	if typeof(axis) ~= "number" then
@@ -136,7 +137,11 @@ local function setupCharacter(player: Player, character: Model)
 	local root = character:WaitForChild("HumanoidRootPart") :: BasePart
 	humanoid.WalkSpeed = GameConfig.Movement.SideSpeed
 	humanoid.AutoRotate = false
+	humanoid.UseJumpPower = true
+	humanoid.JumpPower = 0
+	humanoid.JumpHeight = 0
 	steeringByPlayer[player] = 0
+	laneZByPlayer[player] = root.Position.Z
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(0, 0, -1))
 
 	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
@@ -162,6 +167,7 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	steeringByPlayer[player] = nil
+	laneZByPlayer[player] = nil
 	squadsByPlayer[player] = nil
 	local folder = squadsFolder:FindFirstChild(tostring(player.UserId))
 	if folder then
@@ -202,6 +208,14 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if humanoid and root and humanoid.Health > 0 then
 			humanoid:Move(Vector3.new(axis, 0, 0), false)
+
+			-- Enforce a fixed forward lane against default controls and physics.
+			local laneZ = laneZByPlayer[player] or root.Position.Z
+			if math.abs(root.Position.Z - laneZ) > 0.001 then
+				root.CFrame = CFrame.new(root.Position.X, root.Position.Y, laneZ) * root.CFrame.Rotation
+			end
+			local currentVelocity = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(currentVelocity.X, currentVelocity.Y, 0)
 
 			local maxOffset = GameConfig.Movement.MaxSideOffset
 			local clampedX = math.clamp(root.Position.X, -maxOffset, maxOffset)
