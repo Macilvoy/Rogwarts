@@ -31,6 +31,40 @@ ContextActionService:BindActionAtPriority(
 	Enum.KeyCode.Space
 )
 
+
+local function createHud()
+	local playerGui = player:WaitForChild("PlayerGui")
+	local old = playerGui:FindFirstChild("RogwartsHUD")
+	if old then old:Destroy() end
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "RogwartsHUD"
+	gui.ResetOnSpawn = false
+	gui.Parent = playerGui
+
+	local counter = Instance.new("TextLabel")
+	counter.Name = "WizardCount"
+	counter.AnchorPoint = Vector2.new(0, 0)
+	counter.Position = UDim2.fromOffset(24, 24)
+	counter.Size = UDim2.fromOffset(250, 64)
+	counter.BackgroundColor3 = Color3.fromRGB(31, 24, 48)
+	counter.BackgroundTransparency = 0.12
+	counter.TextColor3 = Color3.fromRGB(255, 245, 220)
+	counter.Font = Enum.Font.GothamBlack
+	counter.TextScaled = true
+	counter.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = counter
+
+	local function updateCount()
+		counter.Text = "WIZARDS  " .. tostring(player:GetAttribute("FollowerCount") or 4)
+	end
+	player:GetAttributeChangedSignal("FollowerCount"):Connect(updateCount)
+	updateCount()
+end
+
+createHud()
+
 local held: { [Enum.KeyCode]: boolean } = {}
 local lastAxis = 0
 
