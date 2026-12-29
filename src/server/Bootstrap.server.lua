@@ -140,6 +140,7 @@ end
 local gateFolder = world:FindFirstChild("RecruitmentGates") or Instance.new("Folder")
 gateFolder.Name = "RecruitmentGates"
 gateFolder.Parent = world
+gateFolder:ClearAllChildren()
 
 local function buildGate(x: number, z: number, label: string, color: Color3): Model
 	local model = Instance.new("Model")
@@ -289,12 +290,15 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	local firstPlayer = Players:GetPlayers()[1]
 	local firstRoot = firstPlayer and firstPlayer.Character and firstPlayer.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if firstRoot and gateZ >= firstRoot.Position.Z then
-		local chosenLeft = firstRoot.Position.X < 0
-		local current = followerCountByPlayer[firstPlayer] or GameConfig.Army.StartingFollowers
-		local nextCount = math.clamp(if chosenLeft then current + 5 else current * 2, 1, 250)
-		followerCountByPlayer[firstPlayer] = nextCount
-		firstPlayer:SetAttribute("FollowerCount", nextCount)
-		refreshSquad(firstPlayer)
+		local x = firstRoot.Position.X
+		local reward = if x >= -31 and x <= -9 then "add" elseif x >= 9 and x <= 31 then "multiply" else "miss"
+		if reward ~= "miss" then
+			local current = followerCountByPlayer[firstPlayer] or GameConfig.Army.StartingFollowers
+			local nextCount = math.clamp(if reward == "add" then current + 5 else current * 2, 1, 250)
+			followerCountByPlayer[firstPlayer] = nextCount
+			firstPlayer:SetAttribute("FollowerCount", nextCount)
+			refreshSquad(firstPlayer)
+		end
 		for _, gate in ipairs(gateModels) do gate:Destroy() end
 		table.clear(gateModels)
 		gateZ -= 145
