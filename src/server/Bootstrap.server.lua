@@ -106,7 +106,7 @@ local function makeFollowerPart(parent: Instance, name: string, size: Vector3, l
 	return part
 end
 
-local function createWizardSquad(player: Player): { Model }
+local function createWizardSquad(player: Player, count: number): { Model }
 	local playerFolder = Instance.new("Folder")
 	playerFolder.Name = tostring(player.UserId)
 	playerFolder.Parent = squadsFolder
@@ -120,8 +120,6 @@ local function createWizardSquad(player: Player): { Model }
 		Color3.fromRGB(105, 76, 43),
 		Color3.fromRGB(65, 65, 95),
 	}
-	local count = GameConfig.Army.StartingFollowers
-
 	for index = 1, count do
 		local model = Instance.new("Model")
 		model.Name = "Wizard"
@@ -138,13 +136,68 @@ local function createWizardSquad(player: Player): { Model }
 	return followers
 end
 
+
+local gateFolder = world:FindFirstChild("RecruitmentGates") or Instance.new("Folder")
+gateFolder.Name = "RecruitmentGates"
+gateFolder.Parent = world
+
+local function buildGate(x: number, z: number, label: string, color: Color3): Model
+	local model = Instance.new("Model")
+	model.Name = "RecruitmentGate"
+	model.Parent = gateFolder
+	local function part(name: string, size: Vector3, pos: Vector3)
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.Position = pos
+		p.Anchored = true
+		p.CanCollide = false
+		p.Color = color
+		p.Material = Enum.Material.Neon
+		p.Parent = model
+		return p
+	end
+	part("LeftPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x - 10, 5, z))
+	part("RightPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x + 10, 5, z))
+	local top = part("TopBar", Vector3.new(21.5, 1.5, 1.5), Vector3.new(x, 10, z))
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(220, 90)
+	gui.Adornee = top
+	gui.AlwaysOnTop = true
+	gui.Parent = model
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundColor3 = color
+	text.TextColor3 = Color3.new(1, 1, 1)
+	text.Text = label
+	text.TextScaled = true
+	text.Font = Enum.Font.GothamBlack
+	text.Parent = gui
+	return model
+end
+
+local function spawnGatePair(z: number)
+	table.insert(gateModels, buildGate(-20, z, "+5 WIZARDS", Color3.fromRGB(35, 175, 105)))
+	table.insert(gateModels, buildGate(20, z, "x2 WIZARDS", Color3.fromRGB(55, 125, 225)))
+end
+
+local function refreshSquad(player: Player)
+	local old = squadsFolder:FindFirstChild(tostring(player.UserId))
+	if old then old:Destroy() end
+	squadsByPlayer[player] = createWizardSquad(player, followerCountByPlayer[player] or 1)
+end
+
 createSection(0)
 createSection(-sectionLength)
 createSection(-sectionLength * 2)
+spawnGatePair(gateZ)
 
 local steeringByPlayer: { [Player]: number } = {}
 local squadsByPlayer: { [Player]: { Model } } = {}
 local laneZByPlayer: { [Player]: number } = {}
+local followerCountByPlayer: { [Player]: number } = {}
+local gateZ = -85
+local gateModels: { Model } = {}
 
 steeringRemote.OnServerEvent:Connect(function(player: Player, axis: any)
 	if typeof(axis) ~= "number" then
@@ -170,7 +223,9 @@ local function setupCharacter(player: Player, character: Model)
 	if oldFolder then
 		oldFolder:Destroy()
 	end
-	squadsByPlayer[player] = createWizardSquad(player)
+	followerCountByPlayer[player] = GameConfig.Army.StartingFollowers
+	player:SetAttribute("FollowerCount", followerCountByPlayer[player])
+	squadsByPlayer[player] = createWizardSquad(player, followerCountByPlayer[player])
 end
 
 local function onPlayerAdded(player: Player)
@@ -190,6 +245,7 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	steeringByPlayer[player] = nil
 	laneZByPlayer[player] = nil
+	followerCountByPlayer[player] = nil
 	squadsByPlayer[player] = nil
 	local folder = squadsFolder:FindFirstChild(tostring(player.UserId))
 	if folder then
@@ -222,6 +278,27 @@ RunService.Heartbeat:Connect(function(deltaTime)
 				part.CFrame += Vector3.new(0, 0, shift)
 			end
 		end
+	end
+
+	for _, gate in ipairs(gateModels) do
+		for _, item in ipairs(gate:GetDescendants()) do
+			if item:IsA("BasePart") then item.Position += Vector3.new(0, 0, travel) end
+		end
+	end
+	gateZ += travel
+	local firstPlayer = Players:GetPlayers()[1]
+	local firstRoot = firstPlayer and firstPlayer.Character and firstPlayer.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if firstRoot and gateZ >= firstRoot.Position.Z then
+		local chosenLeft = firstRoot.Position.X < 0
+		local current = followerCountByPlayer[firstPlayer] or GameConfig.Army.StartingFollowers
+		local nextCount = math.clamp(if chosenLeft then current + 5 else current * 2, 1, 250)
+		followerCountByPlayer[firstPlayer] = nextCount
+		firstPlayer:SetAttribute("FollowerCount", nextCount)
+		refreshSquad(firstPlayer)
+		for _, gate in ipairs(gateModels) do gate:Destroy() end
+		table.clear(gateModels)
+		gateZ -= 145
+		spawnGatePair(gateZ)
 	end
 
 	for player, _axis in pairs(steeringByPlayer) do
