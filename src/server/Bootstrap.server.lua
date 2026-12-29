@@ -317,11 +317,34 @@ local function createLevelPortal(z: number): Model
 end
 
 local function updateProgressAttributes(player: Player)
+	local coins = coinsByPlayer[player] or 0
+	local wizards = followerCountByPlayer[player] or GameConfig.Army.StartingFollowers
 	player:SetAttribute("Level", currentLevel)
-	player:SetAttribute("Coins", coinsByPlayer[player] or 0)
+	player:SetAttribute("Coins", coins)
 	player:SetAttribute("LevelProgress", math.clamp(levelDistance / GameConfig.Progression.LevelLength, 0, 1))
 	player:SetAttribute("LevelDistance", math.floor(levelDistance))
 	player:SetAttribute("LevelLength", GameConfig.Progression.LevelLength)
+
+	-- Mirror core run values into Roblox's built-in player list as a second,
+	-- always-visible readout in addition to the custom HUD.
+	local stats = player:FindFirstChild("leaderstats")
+	if not stats then
+		stats = Instance.new("Folder")
+		stats.Name = "leaderstats"
+		stats.Parent = player
+	end
+	local function setStat(name: string, value: number)
+		local stat = stats:FindFirstChild(name) :: IntValue?
+		if not stat then
+			stat = Instance.new("IntValue")
+			stat.Name = name
+			stat.Parent = stats
+		end
+		stat.Value = value
+	end
+	setStat("Level", currentLevel)
+	setStat("Coins", coins)
+	setStat("Wizards", wizards)
 end
 
 local function finishLevel(player: Player)
@@ -477,6 +500,7 @@ RunService.Heartbeat:Connect(function(deltaTime)
 			followerCountByPlayer[player] = newCount
 			player:SetAttribute("FollowerCount", newCount)
 			player:SetAttribute("GateResult", if reward == "add" then "+5 WIZARDS" else "WIZARDS x2")
+			updateProgressAttributes(player)
 			refreshSquad(player)
 		end
 		for _, gate in ipairs(gateModels) do gate:Destroy() end
@@ -492,8 +516,10 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		end
 	end
 
-	enemySpawnTimer -= deltaTime
-	if enemySpawnTimer <= 0 and not levelPortal then
+	if activeRoot and not levelPortal then
+		enemySpawnTimer -= deltaTime
+	end
+	if activeRoot and enemySpawnTimer <= 0 and not levelPortal then
 		spawnEnemyWave()
 		enemySpawnTimer = GameConfig.Combat.WaveInterval
 	end
