@@ -21,8 +21,6 @@ local shopRemote = remotes:FindFirstChild("PurchaseUpgrade") or Instance.new("Re
 shopRemote.Name = "PurchaseUpgrade"
 shopRemote.Parent = remotes
 
-local profileStore = DataStoreService:GetDataStore("RogwartsPlayerData_v1")
-
 local world = workspace:FindFirstChild("RogwartsWorld") or Instance.new("Folder")
 world.Name = "RogwartsWorld"
 world.Parent = workspace
@@ -376,7 +374,7 @@ local function saveProfile(player: Player)
 		ArmyUpgradeLevel = armyUpgradeByPlayer[player] or 0,
 	}
 	local success, err = pcall(function()
-		profileStore:SetAsync("player_" .. tostring(player.UserId), data)
+		DataStoreService:GetDataStore("RogwartsPlayerData_v1"):SetAsync("player_" .. tostring(player.UserId), data)
 	end)
 	if not success then
 		warn("[Rogwarts] Could not save player data for " .. player.Name .. ": " .. tostring(err))
@@ -385,7 +383,7 @@ end
 
 local function loadProfile(player: Player)
 	local success, data = pcall(function()
-		return profileStore:GetAsync("player_" .. tostring(player.UserId))
+		return DataStoreService:GetDataStore("RogwartsPlayerData_v1"):GetAsync("player_" .. tostring(player.UserId))
 	end)
 	if success and type(data) == "table" then
 		profileSaveAllowedByPlayer[player] = true
