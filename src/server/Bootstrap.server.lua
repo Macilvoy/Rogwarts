@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local DataStoreService = game:GetService("DataStoreService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 
@@ -15,6 +16,12 @@ remotes.Parent = ReplicatedStorage
 local steeringRemote = remotes:FindFirstChild("SteeringInput") or Instance.new("RemoteEvent")
 steeringRemote.Name = "SteeringInput"
 steeringRemote.Parent = ReplicatedStorage:WaitForChild("Remotes")
+
+local shopRemote = remotes:FindFirstChild("PurchaseUpgrade") or Instance.new("RemoteEvent")
+shopRemote.Name = "PurchaseUpgrade"
+shopRemote.Parent = remotes
+
+local profileStore = DataStoreService:GetDataStore("RogwartsPlayerData_v1")
 
 local world = workspace:FindFirstChild("RogwartsWorld") or Instance.new("Folder")
 world.Name = "RogwartsWorld"
@@ -68,6 +75,9 @@ local levelDistance = 0
 local levelKills = 0
 local progressUpdateTimer = 0
 local coinsByPlayer: { [Player]: number } = {}
+local damageUpgradeByPlayer: { [Player]: number } = {}
+local armyUpgradeByPlayer: { [Player]: number } = {}
+local profileReadyByPlayer: { [Player]: boolean } = {}
 local levelPortal: Model? = nil
 local portalZ = -220
 
@@ -316,11 +326,21 @@ local function createLevelPortal(z: number): Model
 	return model
 end
 
+local function upgradeCost(baseCost: number, growth: number, level: number): number
+	return math.floor(baseCost * (growth ^ level))
+end
+
 local function updateProgressAttributes(player: Player)
 	local coins = coinsByPlayer[player] or 0
-	local wizards = followerCountByPlayer[player] or GameConfig.Army.StartingFollowers
+	local wizards = followerCountByPlayer[player] or (GameConfig.Army.StartingFollowers + (armyUpgradeByPlayer[player] or 0))
+	local damageLevel = damageUpgradeByPlayer[player] or 0
+	local armyLevel = armyUpgradeByPlayer[player] or 0
 	player:SetAttribute("Level", currentLevel)
 	player:SetAttribute("Coins", coins)
+	player:SetAttribute("DamageUpgradeLevel", damageLevel)
+	player:SetAttribute("ArmyUpgradeLevel", armyLevel)
+	player:SetAttribute("DamageUpgradeCost", upgradeCost(GameConfig.Upgrades.DamageBaseCost, GameConfig.Upgrades.DamageCostGrowth, damageLevel))
+	player:SetAttribute("ArmyUpgradeCost", upgradeCost(GameConfig.Upgrades.ArmyBaseCost, GameConfig.Upgrades.ArmyCostGrowth, armyLevel))
 	player:SetAttribute("LevelProgress", math.clamp(levelDistance / GameConfig.Progression.LevelLength, 0, 1))
 	player:SetAttribute("LevelDistance", math.floor(levelDistance))
 	player:SetAttribute("LevelLength", GameConfig.Progression.LevelLength)
@@ -345,6 +365,39 @@ local function updateProgressAttributes(player: Player)
 	setStat("Level", currentLevel)
 	setStat("Coins", coins)
 	setStat("Wizards", wizards)
+end
+
+local function saveProfile(player: Player)
+	if not profileReadyByPlayer[player] then return end
+	local data = {
+		Coins = coinsByPlayer[player] or 0,
+		DamageUpgradeLevel = damageUpgradeByPlayer[player] or 0,
+		ArmyUpgradeLevel = armyUpgradeByPlayer[player] or 0,
+	}
+	local success, err = pcall(function()
+		profileStore:SetAsync("player_" .. tostring(player.UserId), data)
+	end)
+	if not success then
+		warn("[Rogwarts] Could not save player data for " .. player.Name .. ": " .. tostring(err))
+	end
+end
+
+local function loadProfile(player: Player)
+	local success, data = pcall(function()
+		return profileStore:GetAsync("player_" .. tostring(player.UserId))
+	end)
+	if success and type(data) == "table" then
+		coinsByPlayer[player] = math.max(0, tonumber(data.Coins) or 0)
+		damageUpgradeByPlayer[player] = math.clamp(math.floor(tonumber(data.DamageUpgradeLevel) or 0), 0, 50)
+		armyUpgradeByPlayer[player] = math.clamp(math.floor(tonumber(data.ArmyUpgradeLevel) or 0), 0, 50)
+	elseif not success then
+		warn("[Rogwarts] Could not load player data for " .. player.Name .. ": " .. tostring(data))
+		coinsByPlayer[player] = 0
+		damageUpgradeByPlayer[player] = 0
+		armyUpgradeByPlayer[player] = 0
+	end
+	profileReadyByPlayer[player] = true
+	updateProgressAttributes(player)
 end
 
 local function finishLevel(player: Player)
@@ -403,7 +456,7 @@ local function setupCharacter(player: Player, character: Model)
 
 	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
 	if oldFolder then oldFolder:Destroy() end
-	followerCountByPlayer[player] = GameConfig.Army.StartingFollowers
+	followerCountByPlayer[player] = GameConfig.Army.StartingFollowers + (armyUpgradeByPlayer[player] or 0)
 	coinsByPlayer[player] = coinsByPlayer[player] or 0
 	player:SetAttribute("FollowerCount", followerCountByPlayer[player])
 	player:SetAttribute("LevelMessage", "")
@@ -412,6 +465,7 @@ local function setupCharacter(player: Player, character: Model)
 end
 
 local function onPlayerAdded(player: Player)
+	loadProfile(player)
 	player.CharacterAdded:Connect(function(character)
 		task.spawn(setupCharacter, player, character)
 	end)
@@ -419,6 +473,39 @@ local function onPlayerAdded(player: Player)
 		task.spawn(setupCharacter, player, player.Character)
 	end
 end
+
+shopRemote.OnServerEvent:Connect(function(player: Player, upgradeName: any)
+	if not profileReadyByPlayer[player] then return end
+	if upgradeName ~= "Damage" and upgradeName ~= "Army" then return end
+
+	local damageLevel = damageUpgradeByPlayer[player] or 0
+	local armyLevel = armyUpgradeByPlayer[player] or 0
+	local isDamage = upgradeName == "Damage"
+	local currentLevelValue = if isDamage then damageLevel else armyLevel
+	if currentLevelValue >= 50 then return end
+
+	local baseCost = if isDamage then GameConfig.Upgrades.DamageBaseCost else GameConfig.Upgrades.ArmyBaseCost
+	local growth = if isDamage then GameConfig.Upgrades.DamageCostGrowth else GameConfig.Upgrades.ArmyCostGrowth
+	local cost = upgradeCost(baseCost, growth, currentLevelValue)
+	local balance = coinsByPlayer[player] or 0
+	if balance < cost then
+		player:SetAttribute("ShopMessage", "NOT ENOUGH COINS")
+		return
+	end
+
+	coinsByPlayer[player] = balance - cost
+	if isDamage then
+		damageUpgradeByPlayer[player] = damageLevel + 1
+	else
+		armyUpgradeByPlayer[player] = armyLevel + 1
+		followerCountByPlayer[player] = (followerCountByPlayer[player] or GameConfig.Army.StartingFollowers) + 1
+		player:SetAttribute("FollowerCount", followerCountByPlayer[player])
+		refreshSquad(player)
+	end
+	player:SetAttribute("ShopMessage", if isDamage then "SPELL POWER UPGRADED!" else "STARTING ARMY +1!")
+	updateProgressAttributes(player)
+	task.spawn(saveProfile, player)
+end)
 
 steeringRemote.OnServerEvent:Connect(function(player: Player, axis: any)
 	if typeof(axis) == "number" then
@@ -432,13 +519,33 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 Players.PlayerRemoving:Connect(function(player)
+	saveProfile(player)
 	steeringByPlayer[player] = nil
 	laneZByPlayer[player] = nil
 	followerCountByPlayer[player] = nil
 	coinsByPlayer[player] = nil
+	damageUpgradeByPlayer[player] = nil
+	armyUpgradeByPlayer[player] = nil
+	profileReadyByPlayer[player] = nil
 	squadsByPlayer[player] = nil
 	local folder = squadsFolder:FindFirstChild(tostring(player.UserId))
 	if folder then folder:Destroy() end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(60)
+		for _, player in ipairs(Players:GetPlayers()) do
+			task.spawn(saveProfile, player)
+		end
+	end
+end)
+
+game:BindToClose(function()
+	for _, player in ipairs(Players:GetPlayers()) do
+		saveProfile(player)
+	end
+	task.wait(2)
 end)
 
 createSection(0)
@@ -542,7 +649,9 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		if targetIndex then
 			local target = enemies[targetIndex]
 			local count = followerCountByPlayer[activePlayer] or GameConfig.Army.StartingFollowers
-			target.health -= count * GameConfig.Combat.DamagePerWizard * deltaTime
+			local damageLevel = damageUpgradeByPlayer[activePlayer] or 0
+			local damageMultiplier = 1 + damageLevel * GameConfig.Upgrades.DamagePerLevelBonus
+			target.health -= count * GameConfig.Combat.DamagePerWizard * damageMultiplier * deltaTime
 			target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
 			if spellCooldown <= 0 then
 				local squad = squadsByPlayer[activePlayer]
