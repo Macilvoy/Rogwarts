@@ -356,7 +356,7 @@ local function spawnCoinRow()
 		coin.Name = "RunCoin"
 		coin.Shape = Enum.PartType.Cylinder
 		coin.Size = Vector3.new(0.35, 1.8, 1.8)
-		coin.CFrame = CFrame.new(x, 2.2, -250) * CFrame.Angles(0, 0, math.rad(90))
+		coin.CFrame = CFrame.new(x, 2.2, -250) * CFrame.Angles(0, math.rad(90), 0)
 		coin.Anchored = true
 		coin.CanCollide = false
 		coin.CanTouch = false
