@@ -29,6 +29,27 @@ squadsFolder.Name = "WizardSquads"
 squadsFolder.Parent = world
 squadsFolder:ClearAllChildren()
 
+local movementBounds = world:FindFirstChild("MovementBounds") or Instance.new("Folder")
+movementBounds.Name = "MovementBounds"
+movementBounds.Parent = world
+movementBounds:ClearAllChildren()
+
+local function createMovementBarriers(centerZ: number)
+	movementBounds:ClearAllChildren()
+	for _, offset in ipairs({ -2.5, 2.5 }) do
+		local barrier = Instance.new("Part")
+		barrier.Name = "ForwardBackwardBarrier"
+		barrier.Size = Vector3.new(200, 16, 2)
+		barrier.Position = Vector3.new(0, 6, centerZ + offset)
+		barrier.Anchored = true
+		barrier.Transparency = 1
+		barrier.CanCollide = true
+		barrier.CanTouch = false
+		barrier.CanQuery = false
+		barrier.Parent = movementBounds
+	end
+end
+
 type RunwaySection = {
 	centerZ: number,
 	parts: { BasePart },
@@ -142,6 +163,7 @@ local function setupCharacter(player: Player, character: Model)
 	humanoid.JumpHeight = 0
 	steeringByPlayer[player] = 0
 	laneZByPlayer[player] = root.Position.Z
+	createMovementBarriers(root.Position.Z)
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(0, 0, -1))
 
 	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
