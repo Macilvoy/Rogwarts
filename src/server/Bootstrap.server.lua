@@ -3,8 +3,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-local Debris = game:GetService("Debris")
 local DataStoreService = game:GetService("DataStoreService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
@@ -67,7 +65,9 @@ local gateModels: { Model } = {}
 type EnemyData = { model: Model, health: number, healthLabel: TextLabel }
 local enemies: { EnemyData } = {}
 local enemySpawnTimer = GameConfig.Combat.FirstWaveDelay
-local spellCooldown = 0
+local attackTimer = 0
+type ProjectileData = { part: Part, position: Vector3, damage: number, distance: number }
+local projectiles: { ProjectileData } = {}
 local currentLevel = 1
 local levelDistance = 0
 local levelKills = 0
@@ -399,7 +399,11 @@ local function loadProfile(player: Player)
 	elseif not success then
 		-- Do not overwrite a possibly existing profile after a transient read failure.
 		profileSaveAllowedByPlayer[player] = false
-		warn("[Rogwarts] Could not load player data for " .. player.Name .. ": " .. tostring(data))
+		if RunService:IsStudio() then
+			print("[Rogwarts] Studio profile storage unavailable; using temporary progress for this session. Publish the place and enable Studio API Services to test saving.")
+		else
+			warn("[Rogwarts] Could not load player data for " .. player.Name .. ": " .. tostring(data))
+		end
 		coinsByPlayer[player] = 0
 		damageUpgradeByPlayer[player] = 0
 		armyUpgradeByPlayer[player] = 0
@@ -416,6 +420,8 @@ local function finishLevel(player: Player)
 	enemySpawnTimer = 5
 	for _, enemy in ipairs(enemies) do enemy.model:Destroy() end
 	table.clear(enemies)
+	for _, projectile in ipairs(projectiles) do projectile.part:Destroy() end
+	table.clear(projectiles)
 	workspace:SetAttribute("EnemiesRemaining", 0)
 	if levelPortal then levelPortal:Destroy() end
 	levelPortal = nil
@@ -425,22 +431,50 @@ local function finishLevel(player: Player)
 	updateProgressAttributes(player)
 end
 
-local function fireSpell(fromPosition: Vector3, targetPosition: Vector3)
-	local bolt = Instance.new("Part")
-	bolt.Name = "WizardSpell"
-	bolt.Shape = Enum.PartType.Ball
-	bolt.Size = Vector3.new(0.65, 0.65, 0.65)
-	bolt.Material = Enum.Material.Neon
-	bolt.Color = Color3.fromRGB(105, 190, 255)
-	bolt.Anchored = true
-	bolt.CanCollide = false
-	bolt.CanTouch = false
-	bolt.CanQuery = false
-	bolt.Position = fromPosition
-	bolt.Parent = world
-	local tween = TweenService:Create(bolt, TweenInfo.new(0.2, Enum.EasingStyle.Linear), { Position = targetPosition })
-	tween:Play()
-	Debris:AddItem(bolt, 0.25)
+local function fireForwardVolley(player: Player, root: BasePart)
+	local squad = squadsByPlayer[player]
+	local followerCount = followerCountByPlayer[player] or GameConfig.Army.StartingFollowers
+	local damageLevel = damageUpgradeByPlayer[player] or 0
+	local damageMultiplier = 1 + damageLevel * GameConfig.Upgrades.DamagePerLevelBonus
+	local shotCount = math.min(if squad then #squad else 0, 12)
+	if shotCount == 0 then shotCount = 1 end
+
+	-- Bolts always travel along world-space -Z. Enemy positions never steer them.
+	for shotIndex = 1, shotCount do
+		local casterPosition = root.Position + Vector3.new(0, 2.2, 2.5)
+		if squad and #squad > 0 then
+			local followerIndex = math.floor((shotIndex - 1) * #squad / shotCount) + 1
+			local caster = squad[followerIndex]
+			if caster and caster.PrimaryPart then
+				casterPosition = caster.PrimaryPart.Position + Vector3.new(0, 1.25, -0.85)
+			end
+		end
+
+		local bolt = Instance.new("Part")
+		bolt.Name = "ForwardWizardBolt"
+		bolt.Shape = Enum.PartType.Ball
+		bolt.Size = Vector3.new(0.58, 0.58, 0.58)
+		bolt.Material = Enum.Material.Neon
+		bolt.Color = Color3.fromRGB(105, 190, 255)
+		bolt.Anchored = true
+		bolt.CanCollide = false
+		bolt.CanTouch = false
+		bolt.CanQuery = false
+		bolt.Position = casterPosition
+		bolt.Parent = world
+		local light = Instance.new("PointLight")
+		light.Color = bolt.Color
+		light.Brightness = 1.5
+		light.Range = 8
+		light.Parent = bolt
+
+		table.insert(projectiles, {
+			part = bolt,
+			position = casterPosition,
+			damage = followerCount * GameConfig.Combat.DamagePerWizard * damageMultiplier * GameConfig.Combat.AttackInterval / shotCount,
+			distance = 0,
+		})
+	end
 end
 
 local function refreshSquad(player: Player)
@@ -640,44 +674,52 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		enemySpawnTimer = GameConfig.Combat.WaveInterval
 	end
 
-	spellCooldown = math.max(0, spellCooldown - deltaTime)
+	attackTimer = math.max(0, attackTimer - deltaTime)
+	if activePlayer and activeRoot and attackTimer <= 0 then
+		fireForwardVolley(activePlayer, activeRoot)
+		attackTimer = GameConfig.Combat.AttackInterval
+	end
 
-	if activePlayer and activeRoot then
-		local targetIndex: number? = nil
-		local nearestDistance = math.huge
-		for index, enemy in ipairs(enemies) do
-			if enemy.model.Parent and enemy.model.PrimaryPart then
-				local distance = activeRoot.Position.Z - enemy.model.PrimaryPart.Position.Z
-				if distance >= 0 and distance <= GameConfig.Combat.AttackRange and distance < nearestDistance then
-					nearestDistance = distance
-					targetIndex = index
+	-- Move bolts straight forward and resolve only physical lane crossings.
+	for projectileIndex = #projectiles, 1, -1 do
+		local projectile = projectiles[projectileIndex]
+		local previousPosition = projectile.position
+		local nextPosition = previousPosition + Vector3.new(0, 0, -GameConfig.Combat.ProjectileSpeed * deltaTime)
+		projectile.position = nextPosition
+		projectile.distance += (nextPosition - previousPosition).Magnitude
+		projectile.part.Position = nextPosition
+		local didHit = false
+
+		for enemyIndex = #enemies, 1, -1 do
+			local enemy = enemies[enemyIndex]
+			local enemyRoot = enemy.model.PrimaryPart
+			if enemy.model.Parent and enemyRoot then
+				local enemyPosition = enemyRoot.Position
+				local crossedEnemyDepth = (previousPosition.Z - enemyPosition.Z) * (nextPosition.Z - enemyPosition.Z) <= 0
+				local sameLane = math.abs(nextPosition.X - enemyPosition.X) <= 1.75
+				if crossedEnemyDepth and sameLane and math.abs(nextPosition.Y - enemyPosition.Y) <= 3.2 then
+					enemy.health -= projectile.damage
+					enemy.healthLabel.Text = tostring(math.max(0, math.ceil(enemy.health))) .. " HP"
+					didHit = true
+					if enemy.health <= 0 then
+						enemy.model:Destroy()
+						table.remove(enemies, enemyIndex)
+						if activePlayer then
+							levelKills += 1
+							coinsByPlayer[activePlayer] = (coinsByPlayer[activePlayer] or 0) + GameConfig.Progression.EnemyDefeatCoins
+							activePlayer:SetAttribute("CombatMessage", "GOBLIN DEFEATED! +" .. tostring(GameConfig.Progression.EnemyDefeatCoins) .. " COINS")
+							updateProgressAttributes(activePlayer)
+						end
+						workspace:SetAttribute("EnemiesRemaining", #enemies)
+					end
+					break
 				end
 			end
 		end
 
-		if targetIndex then
-			local target = enemies[targetIndex]
-			local count = followerCountByPlayer[activePlayer] or GameConfig.Army.StartingFollowers
-			local damageLevel = damageUpgradeByPlayer[activePlayer] or 0
-			local damageMultiplier = 1 + damageLevel * GameConfig.Upgrades.DamagePerLevelBonus
-			target.health -= count * GameConfig.Combat.DamagePerWizard * damageMultiplier * deltaTime
-			target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
-			if spellCooldown <= 0 then
-				local squad = squadsByPlayer[activePlayer]
-				local caster = squad and squad[1]
-				local casterPosition = if caster and caster.PrimaryPart then caster.PrimaryPart.Position + Vector3.new(0, 1.5, 0) else activeRoot.Position + Vector3.new(0, 2, 0)
-				fireSpell(casterPosition, target.model.PrimaryPart.Position)
-				spellCooldown = 0.28
-			end
-			if target.health <= 0 then
-				target.model:Destroy()
-				table.remove(enemies, targetIndex)
-				levelKills += 1
-				coinsByPlayer[activePlayer] = (coinsByPlayer[activePlayer] or 0) + GameConfig.Progression.EnemyDefeatCoins
-				activePlayer:SetAttribute("CombatMessage", "GOBLIN DEFEATED! +" .. tostring(GameConfig.Progression.EnemyDefeatCoins) .. " COINS")
-				updateProgressAttributes(activePlayer)
-				workspace:SetAttribute("EnemiesRemaining", #enemies)
-			end
+		if didHit or projectile.distance >= GameConfig.Combat.ProjectileRange then
+			projectile.part:Destroy()
+			table.remove(projectiles, projectileIndex)
 		end
 	end
 
