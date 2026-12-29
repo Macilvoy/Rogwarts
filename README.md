@@ -4,12 +4,14 @@ A Roblox wizard-army runner prototype built with Luau, Roblox Studio, Rojo, and 
 
 ## Project goals
 
-- Automatic forward movement through an obstacle course.
-- Player-controlled left/right steering.
-- Wizard followers that form an army.
+- A fixed-forward player position: the runway, gates, enemies, barricades, and pickups scroll toward the player.
+- Left/right-only steering; forward, backward, and jump inputs are disabled.
+- Wizard followers that form an expanding army.
 - Recruitment and multiplier gates.
-- Automatic spell combat against enemy groups.
-- Server-authoritative gameplay so multiplayer can be added without rewriting the core systems.
+- Enemy waves and destructible barricades that the army automatically attacks.
+- Three-lane coin pickups collected by steering into their lanes.
+- Persistent coin, Wand Power, and Starting Army upgrades (Roblox DataStore).
+- Server-authoritative combat, rewards, and upgrade purchases.
 
 The initial prototype uses original placeholder geometry and generic wizard-fantasy terminology. Add only assets you have permission to use before publishing.
 
@@ -36,3 +38,5 @@ The initial prototype uses original placeholder geometry and generic wizard-fant
 - `default.project.json`: Rojo project mapping.
 
 Use Roblox Studio's Play test after connecting Rojo. Commit source changes through Git.
+
+For persistent upgrade testing in Studio, publish the experience and enable **Game Settings → Security → Enable Studio Access to API Services**. Without that setting, DataStore reads and writes may fail; the run can still be tested, but persistence cannot be verified.
