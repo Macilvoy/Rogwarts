@@ -345,8 +345,8 @@ end
 
 local function spawnObstacleWave()
 	local health = math.floor(GameConfig.Combat.ObstacleHealth * (1 + (currentLevel - 1) * 0.3))
-	table.insert(obstacles, createObstacle(-12, -300, health))
-	table.insert(obstacles, createObstacle(12, -300, health))
+	table.insert(obstacles, createObstacle(-12, -430, health))
+	table.insert(obstacles, createObstacle(12, -430, health))
 	workspace:SetAttribute("ObstaclesRemaining", #obstacles)
 end
 
@@ -801,13 +801,17 @@ RunService.Heartbeat:Connect(function(deltaTime)
 				end
 			end
 		end
-		for index, obstacle in ipairs(obstacles) do
-			if obstacle.model.Parent and obstacle.model.PrimaryPart then
-				local distance = activeRoot.Position.Z - obstacle.model.PrimaryPart.Position.Z
-				if distance >= 0 and distance <= GameConfig.Combat.AttackRange and distance < nearestDistance then
-					nearestDistance = distance
-					targetIndex = index
-					targetKind = "Obstacle"
+		-- Keep enemy waves as the first combat priority so barricades never
+		-- distract the army while enemies are about to reach the player.
+		if targetIndex == nil then
+			for index, obstacle in ipairs(obstacles) do
+				if obstacle.model.Parent and obstacle.model.PrimaryPart then
+					local distance = activeRoot.Position.Z - obstacle.model.PrimaryPart.Position.Z
+					if distance >= 0 and distance <= GameConfig.Combat.AttackRange and distance < nearestDistance then
+						nearestDistance = distance
+						targetIndex = index
+						targetKind = "Obstacle"
+					end
 				end
 			end
 		end
