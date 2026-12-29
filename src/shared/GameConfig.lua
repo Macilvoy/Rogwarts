@@ -27,6 +27,13 @@ local GameConfig = {
 		LevelCompletionCoins = 100,
 		EnemyDefeatCoins = 25,
 	},
+	Upgrades = {
+		DamageBaseCost = 150,
+		DamageCostGrowth = 1.6,
+		DamagePerLevelBonus = 0.25,
+		ArmyBaseCost = 200,
+		ArmyCostGrowth = 1.7,
+	},
 }
 
 return GameConfig
