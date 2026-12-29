@@ -698,6 +698,13 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		end
 	end
 
+	-- Barricades scroll with the runway just like enemy waves and gates.
+	for _, obstacle in ipairs(obstacles) do
+		if obstacle.model.Parent and obstacle.model.PrimaryPart then
+			obstacle.model:PivotTo(obstacle.model:GetPivot() + Vector3.new(0, 0, travel))
+		end
+	end
+
 	if activeRoot and not levelPortal then
 		enemySpawnTimer -= deltaTime
 		obstacleSpawnTimer -= deltaTime
@@ -745,14 +752,12 @@ RunService.Heartbeat:Connect(function(deltaTime)
 			local damageLevel = damageUpgradeByPlayer[activePlayer] or 0
 			local damageMultiplier = 1 + damageLevel * GameConfig.Upgrades.DamagePerLevelBonus
 			local damage = count * GameConfig.Combat.DamagePerWizard * damageMultiplier * deltaTime
-			local targetModel: Model
 			local targetPosition: Vector3
 
 			if targetKind == "Enemy" then
 				local target = enemies[targetIndex]
 				target.health -= damage
 				target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
-				targetModel = target.model
 				targetPosition = target.model.PrimaryPart.Position
 				if target.health <= 0 then
 					target.model:Destroy()
@@ -767,7 +772,6 @@ RunService.Heartbeat:Connect(function(deltaTime)
 				local target = obstacles[targetIndex]
 				target.health -= damage
 				target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
-				targetModel = target.model
 				targetPosition = target.model.PrimaryPart.Position
 				if target.health <= 0 then
 					target.model:Destroy()
