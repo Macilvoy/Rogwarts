@@ -3,6 +3,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
 
@@ -39,6 +41,11 @@ gateFolder.Name = "RecruitmentGates"
 gateFolder.Parent = world
 gateFolder:ClearAllChildren()
 
+local enemiesFolder = world:FindFirstChild("Enemies") or Instance.new("Folder")
+enemiesFolder.Name = "Enemies"
+enemiesFolder.Parent = world
+enemiesFolder:ClearAllChildren()
+
 type RunwaySection = {
 	centerZ: number,
 	parts: { BasePart },
@@ -50,6 +57,10 @@ local squadsByPlayer: { [Player]: { Model } } = {}
 local followerCountByPlayer: { [Player]: number } = {}
 local laneZByPlayer: { [Player]: number } = {}
 local gateModels: { Model } = {}
+type EnemyData = { model: Model, health: number, healthLabel: TextLabel }
+local enemies: { EnemyData } = {}
+local enemySpawnTimer = GameConfig.Combat.FirstWaveDelay
+local spellCooldown = 0
 
 local sectionLength = GameConfig.World.SectionLength
 local halfWidth = GameConfig.World.FloorWidth / 2
@@ -190,6 +201,82 @@ local function spawnGatePair(z: number)
 	table.insert(gateModels, buildGate(20, z, "x2 WIZARDS", Color3.fromRGB(55, 125, 225)))
 end
 
+local function createEnemy(x: number, z: number): EnemyData
+	local model = Instance.new("Model")
+	model.Name = "Goblin"
+	model.Parent = enemiesFolder
+
+	local function part(name: string, size: Vector3, offset: Vector3, color: Color3, shape: Enum.PartType?): Part
+		local item = Instance.new("Part")
+		item.Name = name
+		item.Size = size
+		item.Position = Vector3.new(x, 2.5, z) + offset
+		item.Anchored = true
+		item.CanCollide = false
+		item.CanTouch = false
+		item.CanQuery = false
+		item.Material = Enum.Material.SmoothPlastic
+		item.Color = color
+		if shape then item.Shape = shape end
+		item.Parent = model
+		return item
+	end
+
+	local body = part("Body", Vector3.new(2.4, 2.8, 1.7), Vector3.new(0, 0, 0), Color3.fromRGB(91, 112, 55))
+	part("Head", Vector3.new(1.8, 1.8, 1.8), Vector3.new(0, 2, 0), Color3.fromRGB(122, 143, 67), Enum.PartType.Ball)
+	part("LeftEye", Vector3.new(0.28, 0.28, 0.12), Vector3.new(-0.42, 2.15, -0.86), Color3.fromRGB(255, 70, 40), Enum.PartType.Ball)
+	part("RightEye", Vector3.new(0.28, 0.28, 0.12), Vector3.new(0.42, 2.15, -0.86), Color3.fromRGB(255, 70, 40), Enum.PartType.Ball)
+	part("LeftHorn", Vector3.new(0.45, 0.9, 0.45), Vector3.new(-0.65, 3.15, 0), Color3.fromRGB(48, 42, 35))
+	part("RightHorn", Vector3.new(0.45, 0.9, 0.45), Vector3.new(0.65, 3.15, 0), Color3.fromRGB(48, 42, 35))
+	model.PrimaryPart = body
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "EnemyHealth"
+	billboard.Size = UDim2.fromOffset(120, 28)
+	billboard.StudsOffset = Vector3.new(0, 4.1, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Adornee = body
+	billboard.Parent = model
+	local label = Instance.new("TextLabel")
+	label.Name = "HealthLabel"
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundColor3 = Color3.fromRGB(45, 20, 20)
+	label.BackgroundTransparency = 0.15
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Font = Enum.Font.GothamBold
+	label.TextScaled = true
+	label.Text = tostring(GameConfig.Combat.EnemyHealth) .. " HP"
+	label.Parent = billboard
+
+	return { model = model, health = GameConfig.Combat.EnemyHealth, healthLabel = label }
+end
+
+local function spawnEnemyWave()
+	for index = 1, GameConfig.Combat.EnemiesPerWave do
+		local lane = index - math.ceil(GameConfig.Combat.EnemiesPerWave / 2)
+		table.insert(enemies, createEnemy(lane * 13, -270))
+	end
+	workspace:SetAttribute("EnemiesRemaining", #enemies)
+end
+
+local function fireSpell(fromPosition: Vector3, targetPosition: Vector3)
+	local bolt = Instance.new("Part")
+	bolt.Name = "WizardSpell"
+	bolt.Shape = Enum.PartType.Ball
+	bolt.Size = Vector3.new(0.65, 0.65, 0.65)
+	bolt.Material = Enum.Material.Neon
+	bolt.Color = Color3.fromRGB(105, 190, 255)
+	bolt.Anchored = true
+	bolt.CanCollide = false
+	bolt.CanTouch = false
+	bolt.CanQuery = false
+	bolt.Position = fromPosition
+	bolt.Parent = world
+	local tween = TweenService:Create(bolt, TweenInfo.new(0.2, Enum.EasingStyle.Linear), { Position = targetPosition })
+	tween:Play()
+	Debris:AddItem(bolt, 0.25)
+end
+
 local function refreshSquad(player: Player)
 	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
 	if oldFolder then oldFolder:Destroy() end
@@ -304,6 +391,75 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		table.clear(gateModels)
 		gateZ -= 145
 		spawnGatePair(gateZ)
+	end
+
+	-- Enemies ride the moving runway toward the player.
+	for _, enemy in ipairs(enemies) do
+		if enemy.model.Parent and enemy.model.PrimaryPart then
+			enemy.model:PivotTo(enemy.model:GetPivot() + Vector3.new(0, 0, travel))
+		end
+	end
+
+	enemySpawnTimer -= deltaTime
+	if enemySpawnTimer <= 0 then
+		spawnEnemyWave()
+		enemySpawnTimer = GameConfig.Combat.WaveInterval
+	end
+
+	local activePlayer = Players:GetPlayers()[1]
+	local activeCharacter = activePlayer and activePlayer.Character
+	local activeRoot = activeCharacter and activeCharacter:FindFirstChild("HumanoidRootPart") :: BasePart?
+	spellCooldown = math.max(0, spellCooldown - deltaTime)
+
+	if activePlayer and activeRoot then
+		local targetIndex: number? = nil
+		local nearestDistance = math.huge
+		for index, enemy in ipairs(enemies) do
+			if enemy.model.Parent and enemy.model.PrimaryPart then
+				local distance = activeRoot.Position.Z - enemy.model.PrimaryPart.Position.Z
+				if distance >= 0 and distance <= GameConfig.Combat.AttackRange and distance < nearestDistance then
+					nearestDistance = distance
+					targetIndex = index
+				end
+			end
+		end
+
+		if targetIndex then
+			local target = enemies[targetIndex]
+			local count = followerCountByPlayer[activePlayer] or GameConfig.Army.StartingFollowers
+			target.health -= count * GameConfig.Combat.DamagePerWizard * deltaTime
+			target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
+			if spellCooldown <= 0 then
+				local squad = squadsByPlayer[activePlayer]
+				local caster = squad and squad[1]
+				local casterPosition = if caster and caster.PrimaryPart then caster.PrimaryPart.Position + Vector3.new(0, 1.5, 0) else activeRoot.Position + Vector3.new(0, 2, 0)
+				fireSpell(casterPosition, target.model.PrimaryPart.Position)
+				spellCooldown = 0.28
+			end
+			if target.health <= 0 then
+				target.model:Destroy()
+				table.remove(enemies, targetIndex)
+				activePlayer:SetAttribute("CombatMessage", "GOBLIN DEFEATED!")
+				workspace:SetAttribute("EnemiesRemaining", #enemies)
+			end
+		end
+	end
+
+	-- Any enemy that gets past the player costs two wizards.
+	for index = #enemies, 1, -1 do
+		local enemy = enemies[index]
+		if activeRoot and enemy.model.PrimaryPart and enemy.model.PrimaryPart.Position.Z > activeRoot.Position.Z + 4 then
+			if activePlayer then
+				local remaining = math.max(1, (followerCountByPlayer[activePlayer] or 1) - 2)
+				followerCountByPlayer[activePlayer] = remaining
+				activePlayer:SetAttribute("FollowerCount", remaining)
+				activePlayer:SetAttribute("CombatMessage", "GOBLIN GOT THROUGH! -2 WIZARDS")
+				refreshSquad(activePlayer)
+			end
+			enemy.model:Destroy()
+			table.remove(enemies, index)
+			workspace:SetAttribute("EnemiesRemaining", #enemies)
+		end
 	end
 
 	for currentPlayer, _axis in pairs(steeringByPlayer) do
