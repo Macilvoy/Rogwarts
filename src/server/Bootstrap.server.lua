@@ -3,6 +3,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
 local DataStoreService = game:GetService("DataStoreService")
 
 local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("GameConfig"))
@@ -469,6 +471,20 @@ local function fireForwardVolley(player: Player, root: BasePart)
 		light.Brightness = 1.5
 		light.Range = 8
 		light.Parent = bolt
+		local trailStart = Instance.new("Attachment")
+		trailStart.Position = Vector3.new(0, 0, 0.22)
+		trailStart.Parent = bolt
+		local trailEnd = Instance.new("Attachment")
+		trailEnd.Position = Vector3.new(0, 0, -0.22)
+		trailEnd.Parent = bolt
+		local trail = Instance.new("Trail")
+		trail.Attachment0 = trailStart
+		trail.Attachment1 = trailEnd
+		trail.Lifetime = 0.16
+		trail.LightEmission = 1
+		trail.Color = ColorSequence.new(bolt.Color, Color3.fromRGB(205, 235, 255))
+		trail.Transparency = NumberSequence.new(0.12, 1)
+		trail.Parent = bolt
 
 		table.insert(projectiles, {
 			part = bolt,
@@ -704,6 +720,24 @@ RunService.Heartbeat:Connect(function(deltaTime)
 					enemy.healthLabel.Text = tostring(math.max(0, math.ceil(enemy.health))) .. " HP"
 					didHit = true
 					if enemy.health <= 0 then
+						local burst = Instance.new("Part")
+						burst.Name = "GoblinDefeatBurst"
+						burst.Shape = Enum.PartType.Ball
+						burst.Size = Vector3.new(1, 1, 1)
+						burst.Position = enemyPosition
+						burst.Anchored = true
+						burst.CanCollide = false
+						burst.CanTouch = false
+						burst.CanQuery = false
+						burst.Material = Enum.Material.Neon
+						burst.Color = Color3.fromRGB(145, 255, 115)
+						burst.Parent = world
+						local burstTween = TweenService:Create(burst, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+							Size = Vector3.new(5, 5, 5),
+							Transparency = 1,
+						})
+						burstTween:Play()
+						Debris:AddItem(burst, 0.28)
 						enemy.model:Destroy()
 						table.remove(enemies, enemyIndex)
 						if activePlayer then
