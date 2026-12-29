@@ -142,6 +142,7 @@ local function setupCharacter(player: Player, character: Model)
 	humanoid.JumpHeight = 0
 	steeringByPlayer[player] = 0
 	laneZByPlayer[player] = root.Position.Z
+	root:SetNetworkOwner(nil)
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(0, 0, -1))
 
 	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
@@ -207,23 +208,14 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if humanoid and root and humanoid.Health > 0 then
-			humanoid:Move(Vector3.new(axis, 0, 0), false)
+			humanoid:Move(Vector3.zero, false)
 
-			-- Enforce a fixed forward lane against default controls and physics.
-			local laneZ = laneZByPlayer[player] or root.Position.Z
-			if math.abs(root.Position.Z - laneZ) > 0.001 then
-				root.CFrame = CFrame.new(root.Position.X, root.Position.Y, laneZ) * root.CFrame.Rotation
-			end
+			-- Move the character directly on the X axis only. Server network ownership
+			-- prevents client-side default movement from fighting this controller.
+			local nextX = math.clamp(root.Position.X + axis * GameConfig.Movement.SideSpeed * deltaTime, -GameConfig.Movement.MaxSideOffset, GameConfig.Movement.MaxSideOffset)
+			root.CFrame = CFrame.new(nextX, root.Position.Y, laneZByPlayer[player] or root.Position.Z) * root.CFrame.Rotation
 			local currentVelocity = root.AssemblyLinearVelocity
-			root.AssemblyLinearVelocity = Vector3.new(currentVelocity.X, currentVelocity.Y, 0)
-
-			local maxOffset = GameConfig.Movement.MaxSideOffset
-			local clampedX = math.clamp(root.Position.X, -maxOffset, maxOffset)
-			if clampedX ~= root.Position.X then
-				root.CFrame = CFrame.new(clampedX, root.Position.Y, root.Position.Z) * root.CFrame.Rotation
-				local velocity = root.AssemblyLinearVelocity
-				root.AssemblyLinearVelocity = Vector3.new(0, velocity.Y, 0)
-			end
+			root.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
 
 			local followers = squadsByPlayer[player]
 			if followers then
