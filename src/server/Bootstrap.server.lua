@@ -64,6 +64,7 @@ local spellCooldown = 0
 local currentLevel = 1
 local levelDistance = 0
 local levelKills = 0
+local progressUpdateTimer = 0
 local coinsByPlayer: { [Player]: number } = {}
 local levelPortal: Model? = nil
 local portalZ = -220
@@ -329,7 +330,7 @@ local function finishLevel(player: Player)
 	workspace:SetAttribute("EnemiesRemaining", 0)
 	if levelPortal then levelPortal:Destroy() end
 	levelPortal = nil
-	local reward = GameConfig.Progression.LevelCompletionCoins
+	local reward = GameConfig.Progression.LevelCompletionCoins + levelKills * 5
 	coinsByPlayer[player] = (coinsByPlayer[player] or 0) + reward
 	player:SetAttribute("LevelMessage", "LEVEL COMPLETE! +" .. tostring(reward) .. " COINS")
 	updateProgressAttributes(player)
@@ -543,8 +544,10 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		end
 	end
 
-	if activePlayer then
+	progressUpdateTimer -= deltaTime
+	if activePlayer and progressUpdateTimer <= 0 then
 		updateProgressAttributes(activePlayer)
+		progressUpdateTimer = 0.25
 	end
 
 	-- Any enemy that gets past the player costs two wizards.
