@@ -767,7 +767,7 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	-- Collect gold coins by steering into their lane as they scroll toward the player.
 	for index = #coinPickups, 1, -1 do
 		local pickup = coinPickups[index]
-		if activeRoot and pickup.part.Parent then
+		if activePlayer and activeRoot and pickup.part.Parent then
 			local offset = pickup.part.Position - activeRoot.Position
 			if math.abs(offset.Z) <= 5 and math.abs(offset.X) <= 5 then
 				pickup.part:Destroy()
@@ -827,7 +827,7 @@ RunService.Heartbeat:Connect(function(deltaTime)
 				local target = enemies[targetIndex]
 				target.health -= damage
 				target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
-				targetPosition = target.model.PrimaryPart.Position
+				targetPosition = (target.model.PrimaryPart :: BasePart).Position
 				if target.health <= 0 then
 					target.model:Destroy()
 					table.remove(enemies, targetIndex)
@@ -841,7 +841,7 @@ RunService.Heartbeat:Connect(function(deltaTime)
 				local target = obstacles[targetIndex]
 				target.health -= damage
 				target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
-				targetPosition = target.model.PrimaryPart.Position
+				targetPosition = (target.model.PrimaryPart :: BasePart).Position
 				if target.health <= 0 then
 					target.model:Destroy()
 					table.remove(obstacles, targetIndex)
