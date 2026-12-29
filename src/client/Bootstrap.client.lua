@@ -1,361 +1,259 @@
---!strict
-
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local UserInputService = game:GetService("UserInputService")
-local ContextActionService = game:GetService("ContextActionService")
+local Storage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-
+local Input = game:GetService("UserInputService")
+local Actions = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
+local Tween = game:GetService("TweenService")
 local player = Players.LocalPlayer
-local steeringRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SteeringInput") :: RemoteEvent
-local shopRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PurchaseUpgrade") :: RemoteEvent
-
--- Custom keyboard steering without relying on Roblox's internal PlayerModule.
-local held: { [Enum.KeyCode]: boolean } = {}
-local lastAxis = 0
-
-local function getAxis(): number
-	local left = held[Enum.KeyCode.A] or held[Enum.KeyCode.Left]
-	local right = held[Enum.KeyCode.D] or held[Enum.KeyCode.Right]
-	if left == right then
-		return 0
-	end
-	return if left then -1 else 1
+local channel = Storage:WaitForChild("Runway")
+local Rules = require(Storage:WaitForChild("Shared"):WaitForChild("RunRules"))
+local C = require(Storage.Shared.GameConfig)
+local Crowd = require(script.Parent:WaitForChild("Crowd"))
+local View = require(script.Parent:WaitForChild("RunView"))
+local stats = player:WaitForChild("leaderstats")
+local coins,level = stats:WaitForChild("Coins"),stats:WaitForChild("Level")
+local screen = Instance.new("ScreenGui")
+screen.Name = "Starfall"
+screen.ResetOnSpawn = false
+screen.Parent = player:WaitForChild("PlayerGui")
+local rgb = Color3.fromRGB
+local ink, gold, cyan, pale = rgb(24,24,52),rgb(255,208,110),rgb(107,246,231),rgb(243,242,255)
+local function label(parent,text,color,x,y,w,h,size,button)
+	local t = Instance.new(button and "TextButton" or "TextLabel")
+	t.AnchorPoint = Vector2.new(0.5,0.5)
+	t.Position = UDim2.fromOffset(x,y)
+	t.Size = UDim2.fromOffset(w,h)
+	t.BackgroundColor3 = ink
+	t.BackgroundTransparency = 0.08
+	t.TextColor3 = color
+	t.Text = text
+	t.TextSize = size
+	t.Font = Enum.Font.GothamBold
+	t.BorderSizePixel = 0
+	Instance.new("UICorner",t).CornerRadius = UDim.new(0,12)
+	local edge = Instance.new("UIStroke",t)
+	edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	edge.Color,edge.Transparency = color,0.45
+	t.Parent = parent
+	return t
 end
 
-local function sendAxisIfChanged()
-	local axis = getAxis()
-	if axis ~= lastAxis then
-		lastAxis = axis
-		steeringRemote:FireServer(axis)
+local function group(bottom)
+	local f = Instance.new("Frame")
+	f.Size = UDim2.fromOffset(400,0)
+	f.Position = UDim2.fromScale(0.5,bottom and 1 or 0)
+	f.AnchorPoint = Vector2.new(0.5,0)
+	f.BackgroundTransparency = 1
+	f.Parent = screen
+	return f,Instance.new("UIScale",f)
+end
+local top,ts = group(false)
+local bottom,bs = group(true)
+local function resize()
+	ts.Scale = math.clamp(math.min(screen.AbsoluteSize.X/420,screen.AbsoluteSize.Y/480),0.6,1.15)
+	bs.Scale = ts.Scale
+end
+screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+resize()
+local title = label(top,"",pale,73,27,136,40,16)
+local balance = label(top,"",gold,214,27,132,40,16)
+local units = label(top,"",cyan,343,27,115,40,16)
+local hint = label(top,"Loading courtyard…",cyan,200,73,390,36,15)
+local progress = label(top,"",cyan,200,61,388,10,12)
+local fill = Instance.new("Frame")
+fill.BackgroundColor3 = cyan
+fill.BorderSizePixel = 0
+fill.Parent = progress
+Instance.new("UICorner",fill)
+local toast = label(top,"",gold,200,119,390,40,16)
+toast.Visible = false
+local shop = {}
+for index,kind in ipairs({"Damage","Army"}) do
+	local button = label(bottom,"",index==1 and cyan or gold,102+(index-1)*196,-53,186,68,15,true)
+	button.Activated:Connect(function() channel:FireServer("Buy",kind) end)
+	shop[kind] = button
+end
+local leave = label(bottom,"RETURN TO CAMP",pale,200,-28,166,38,14,true)
+local left = label(screen,"◀",cyan,0,0,76,64,28,true)
+local right = label(screen,"▶",cyan,0,0,76,64,28,true)
+left.Position,right.Position = UDim2.new(0,58,1,-86),UDim2.new(1,-58,1,-86)
+local session = label(bottom,"SESSION ONLY  •  Progress resets on exit",gold,200,-114,338,29,13)
+local run,folder,crowd,view
+local track, snapshotDistance
+local axis,stick,inputs = 0,0,{}
+local lastChange,clock,age,serverX,displayX = 0,0,0,0,0
+local fieldOfView,touchEnabled,noticeUntil
+local function message(text,seconds)
+	toast.Text = text
+	toast.Visible = true
+	noticeUntil = os.clock()+(seconds or 1.25)
+	toast.Position = UDim2.fromOffset(200,130)
+	Tween:Create(toast,TweenInfo.new(0.15),{Position=UDim2.fromOffset(200,119)}):Play()
+end
+local function compact(v)
+	if v>=1e6 then return string.format("%.1fM",v/1e6) end
+	if v>=10000 then return string.format("%.1fK",v/1000) end
+	return tostring(v)
+end
+local function hud()
+	local rank = player:GetAttribute("ArmyRank") or 0
+	title.Text = "LEVEL  "..level.Value
+	balance.Text = compact(coins.Value).." GOLD"
+	units.Text = (run and run.count or C.Army.StartingFollowers+rank).." MAGES"
+	progress.Visible,leave.Visible = run~=nil,run~=nil
+	left.Visible = run~=nil and Input.TouchEnabled
+	right.Visible = left.Visible
+	session.Visible = not run and player:GetAttribute("Storage")=="Session"
+	hint.Visible = not run
+	if not run and player:GetAttribute("Storage") then hint.Text = "Follow the arrows through the arch to run" end
+	for kind,button in pairs(shop) do
+		button.Visible = not run
+		local cost = player:GetAttribute(kind.."Cost") or 0
+		local n = player:GetAttribute(kind.."Rank") or 0
+		local name = kind=="Army" and "STARTING ARMY" or "WAND POWER"
+		button.Text = name.."  •  "..n.."\n"..(n>=50 and "MAX" or ((kind=="Army" and "+1 mage" or "+2 damage").."  ·  "..compact(cost).." gold"))
+		button.BackgroundColor3 = coins.Value>=cost and rgb(47,61,91) or ink
 	end
 end
+coins.Changed:Connect(hud)
+level.Changed:Connect(hud)
+player.AttributeChanged:Connect(hud)
+hud()
 
-local function handleMovementAction(_actionName: string, inputState: Enum.UserInputState, inputObject: InputObject)
-	local key = inputObject.KeyCode
-	if key == Enum.KeyCode.A or key == Enum.KeyCode.Left
-		or key == Enum.KeyCode.D or key == Enum.KeyCode.Right then
-		if inputState == Enum.UserInputState.Begin then
-			held[key] = true
-		elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
-			held[key] = nil
-		end
-		sendAxisIfChanged()
+local function setInput()
+	local x = stick
+	for _,dir in pairs(inputs) do x = x+dir end
+	x = math.clamp(x,-1,1)
+	if x~=axis and run then
+		axis,lastChange = x,os.clock()
+		channel:FireServer("Steer",x)
 	end
+end
+local keys = {A=-1,Left=-1,DPadLeft=-1,D=1,Right=1,DPadRight=1}
+local function steer(_,state,input)
+	if Input:GetFocusedTextBox() then return Enum.ContextActionResult.Pass end
+	local held = state==Enum.UserInputState.Begin or state==Enum.UserInputState.Change
+	if input.KeyCode==Enum.KeyCode.Thumbstick1 then
+		local x = input.Position.X
+		stick = held and math.abs(x)>=0.14 and math.round(x*10)/10 or 0
+	else
+		inputs[input.KeyCode] = held and keys[input.KeyCode.Name] or nil
+	end
+	setInput()
 	return Enum.ContextActionResult.Sink
 end
-
-ContextActionService:BindActionAtPriority(
-	"Rogwarts_CustomLateralMovement",
-	handleMovementAction,
-	false,
-	Enum.ContextActionPriority.High.Value + 100,
-	Enum.KeyCode.W,
-	Enum.KeyCode.S,
-	Enum.KeyCode.Up,
-	Enum.KeyCode.Down,
-	Enum.KeyCode.Space,
-	Enum.KeyCode.A,
-	Enum.KeyCode.D,
-	Enum.KeyCode.Left,
-	Enum.KeyCode.Right
-)
-
-local function createHud()
-	local playerGui = player:WaitForChild("PlayerGui")
-	local old = playerGui:FindFirstChild("RogwartsHUD")
-	if old then old:Destroy() end
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "RogwartsHUD"
-	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 50
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.Parent = playerGui
-
-	local uiScale = Instance.new("UIScale")
-	uiScale.Parent = gui
-	local function updateUiScale()
-		local camera = workspace.CurrentCamera
-		if camera then
-			uiScale.Scale = math.clamp(math.min(camera.ViewportSize.X / 1280, camera.ViewportSize.Y / 800), 0.7, 1)
+for button,dir in pairs({[left]=-1,[right]=1}) do
+	button.InputBegan:Connect(function(input)
+		if run and (input.UserInputType==Enum.UserInputType.Touch or input.UserInputType==Enum.UserInputType.MouseButton1) then
+			inputs[input] = dir
+			setInput()
 		end
-	end
-	updateUiScale()
-	if workspace.CurrentCamera then
-		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateUiScale)
-	end
-
-	local function addCardStyle(target: GuiObject, radius: number, strokeColor: Color3)
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, radius)
-		corner.Parent = target
-		local stroke = Instance.new("UIStroke")
-		stroke.Color = strokeColor
-		stroke.Thickness = 1.5
-		stroke.Transparency = 0.2
-		stroke.Parent = target
-	end
-
-	local counter = Instance.new("TextLabel")
-	counter.Name = "WizardCount"
-	counter.AnchorPoint = Vector2.new(0, 0)
-	counter.Position = UDim2.fromOffset(24, 24)
-	counter.Size = UDim2.fromOffset(250, 64)
-	counter.BackgroundColor3 = Color3.fromRGB(31, 24, 48)
-	counter.BackgroundTransparency = 0.12
-	counter.TextColor3 = Color3.fromRGB(255, 245, 220)
-	counter.Font = Enum.Font.GothamBlack
-	counter.TextScaled = true
-	counter.Parent = gui
-	local resultLabel = Instance.new("TextLabel")
-	resultLabel.Name = "GateResult"
-	resultLabel.Position = UDim2.fromOffset(24, 96)
-	resultLabel.Size = UDim2.fromOffset(300, 42)
-	resultLabel.BackgroundTransparency = 1
-	resultLabel.TextColor3 = Color3.fromRGB(255, 230, 130)
-	resultLabel.Font = Enum.Font.GothamBold
-	resultLabel.TextScaled = true
-	resultLabel.Text = ""
-	resultLabel.Parent = gui
-	local combatLabel = Instance.new("TextLabel")
-	combatLabel.Name = "CombatMessage"
-	combatLabel.Position = UDim2.fromOffset(24, 138)
-	combatLabel.Size = UDim2.fromOffset(360, 38)
-	combatLabel.BackgroundTransparency = 1
-	combatLabel.TextColor3 = Color3.fromRGB(150, 215, 255)
-	combatLabel.Font = Enum.Font.GothamBlack
-	combatLabel.TextScaled = true
-	combatLabel.Text = ""
-	combatLabel.Parent = gui
-	local coinsLabel = Instance.new("TextLabel")
-	coinsLabel.Name = "Coins"
-	coinsLabel.Position = UDim2.fromOffset(24, 178)
-	coinsLabel.Size = UDim2.fromOffset(250, 42)
-	coinsLabel.BackgroundColor3 = Color3.fromRGB(31, 24, 48)
-	coinsLabel.BackgroundTransparency = 0.12
-	coinsLabel.TextColor3 = Color3.fromRGB(255, 215, 90)
-	coinsLabel.Font = Enum.Font.GothamBlack
-	coinsLabel.TextScaled = true
-	coinsLabel.Parent = gui
-
-	local levelLabel = Instance.new("TextLabel")
-	levelLabel.Name = "Level"
-	levelLabel.AnchorPoint = Vector2.new(0.5, 0)
-	levelLabel.Position = UDim2.new(0.5, 0, 0, 22)
-	levelLabel.Size = UDim2.fromOffset(340, 46)
-	levelLabel.BackgroundColor3 = Color3.fromRGB(31, 24, 48)
-	levelLabel.BackgroundTransparency = 0.12
-	levelLabel.TextColor3 = Color3.fromRGB(240, 235, 255)
-	levelLabel.Font = Enum.Font.GothamBlack
-	levelLabel.TextScaled = true
-	levelLabel.Parent = gui
-
-	local progressBack = Instance.new("Frame")
-	progressBack.Name = "LevelProgressBack"
-	progressBack.AnchorPoint = Vector2.new(0.5, 0)
-	progressBack.Position = UDim2.new(0.5, 0, 0, 74)
-	progressBack.Size = UDim2.fromOffset(340, 18)
-	progressBack.BackgroundColor3 = Color3.fromRGB(45, 38, 58)
-	progressBack.BorderSizePixel = 0
-	progressBack.Parent = gui
-	local progressFill = Instance.new("Frame")
-	progressFill.Name = "Fill"
-	progressFill.Size = UDim2.fromScale(0, 1)
-	progressFill.BackgroundColor3 = Color3.fromRGB(80, 220, 165)
-	progressFill.BorderSizePixel = 0
-	progressFill.Parent = progressBack
-
-	local levelMessage = Instance.new("TextLabel")
-	levelMessage.Name = "LevelMessage"
-	levelMessage.AnchorPoint = Vector2.new(0.5, 0)
-	levelMessage.Position = UDim2.new(0.5, 0, 0, 100)
-	levelMessage.Size = UDim2.fromOffset(480, 48)
-	levelMessage.BackgroundTransparency = 1
-	levelMessage.TextColor3 = Color3.fromRGB(130, 255, 190)
-	levelMessage.Font = Enum.Font.GothamBlack
-	levelMessage.TextScaled = true
-	levelMessage.Text = ""
-	levelMessage.Parent = gui
-	local shopButton = Instance.new("TextButton")
-	shopButton.Name = "UpgradeShopButton"
-	shopButton.Position = UDim2.new(1, -224, 0, 24)
-	shopButton.Size = UDim2.fromOffset(200, 54)
-	shopButton.BackgroundColor3 = Color3.fromRGB(93, 65, 150)
-	shopButton.TextColor3 = Color3.fromRGB(255, 248, 220)
-	shopButton.Font = Enum.Font.GothamBlack
-	shopButton.TextScaled = true
-	shopButton.Text = "✦  UPGRADES"
-	shopButton.Parent = gui
-	addCardStyle(shopButton, 12, Color3.fromRGB(174, 145, 255))
-
-	local shopPanel = Instance.new("Frame")
-	shopPanel.Name = "UpgradeShop"
-	shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
-	shopPanel.Position = UDim2.fromScale(0.5, 0.5)
-	shopPanel.Size = UDim2.fromOffset(460, 300)
-	shopPanel.BackgroundColor3 = Color3.fromRGB(29, 23, 43)
-	shopPanel.Visible = false
-	shopPanel.Parent = gui
-	addCardStyle(shopPanel, 16, Color3.fromRGB(135, 105, 205))
-
-	local shopTitle = Instance.new("TextLabel")
-	shopTitle.Size = UDim2.new(1, -70, 0, 54)
-	shopTitle.Position = UDim2.fromOffset(18, 8)
-	shopTitle.BackgroundTransparency = 1
-	shopTitle.Text = "WIZARD UPGRADES"
-	shopTitle.TextColor3 = Color3.fromRGB(245, 235, 255)
-	shopTitle.Font = Enum.Font.GothamBlack
-	shopTitle.TextScaled = true
-	shopTitle.Parent = shopPanel
-
-	local closeButton = Instance.new("TextButton")
-	closeButton.Position = UDim2.new(1, -52, 0, 12)
-	closeButton.Size = UDim2.fromOffset(38, 38)
-	closeButton.BackgroundColor3 = Color3.fromRGB(115, 54, 64)
-	closeButton.Text = "X"
-	closeButton.TextColor3 = Color3.new(1, 1, 1)
-	closeButton.Font = Enum.Font.GothamBlack
-	closeButton.TextScaled = true
-	closeButton.Parent = shopPanel
-
-	local function makeUpgradeButton(name: string, y: number, color: Color3): TextButton
-		local button = Instance.new("TextButton")
-		button.Name = name
-		button.Position = UDim2.fromOffset(24, y)
-		button.Size = UDim2.new(1, -48, 0, 76)
-		button.BackgroundColor3 = color
-		button.TextColor3 = Color3.new(1, 1, 1)
-		button.Font = Enum.Font.GothamBold
-		button.TextScaled = true
-		button.TextWrapped = true
-		button.Parent = shopPanel
-		addCardStyle(button, 10, Color3.fromRGB(155, 175, 225))
-		return button
-	end
-
-	local damageButton = makeUpgradeButton("SpellPowerUpgrade", 76, Color3.fromRGB(61, 91, 155))
-	local armyButton = makeUpgradeButton("StartingArmyUpgrade", 164, Color3.fromRGB(55, 125, 91))
-	local shopMessage = Instance.new("TextLabel")
-	shopMessage.Name = "ShopMessage"
-	shopMessage.Position = UDim2.fromOffset(20, 248)
-	shopMessage.Size = UDim2.new(1, -40, 0, 38)
-	shopMessage.BackgroundTransparency = 1
-	shopMessage.TextColor3 = Color3.fromRGB(255, 220, 125)
-	shopMessage.Font = Enum.Font.GothamBold
-	shopMessage.TextScaled = true
-	shopMessage.Parent = shopPanel
-
-	local function updateShop()
-		local damageLevel = player:GetAttribute("DamageUpgradeLevel") or 0
-		local armyLevel = player:GetAttribute("ArmyUpgradeLevel") or 0
-		local damageCost = player:GetAttribute("DamageUpgradeCost") or 150
-		local armyCost = player:GetAttribute("ArmyUpgradeCost") or 200
-		damageButton.Text = "WAND POWER  •  LEVEL " .. tostring(damageLevel) .. "\n+" .. tostring(25) .. "% DAMAGE  •  " .. tostring(damageCost) .. " COINS"
-		armyButton.Text = "STARTING ARMY  •  LEVEL " .. tostring(armyLevel) .. "\n+1 WIZARD EACH LEVEL  •  " .. tostring(armyCost) .. " COINS"
-	end
-	shopButton.Activated:Connect(function() shopPanel.Visible = not shopPanel.Visible end)
-	closeButton.Activated:Connect(function() shopPanel.Visible = false end)
-	damageButton.Activated:Connect(function() shopRemote:FireServer("Damage") end)
-	armyButton.Activated:Connect(function() shopRemote:FireServer("Army") end)
-	player:GetAttributeChangedSignal("DamageUpgradeLevel"):Connect(updateShop)
-	player:GetAttributeChangedSignal("ArmyUpgradeLevel"):Connect(updateShop)
-	player:GetAttributeChangedSignal("DamageUpgradeCost"):Connect(updateShop)
-	player:GetAttributeChangedSignal("ArmyUpgradeCost"):Connect(updateShop)
-	player:GetAttributeChangedSignal("ShopMessage"):Connect(function()
-		shopMessage.Text = tostring(player:GetAttribute("ShopMessage") or "")
 	end)
-	updateShop()
-
-	addCardStyle(counter, 12, Color3.fromRGB(165, 135, 220))
-	addCardStyle(coinsLabel, 12, Color3.fromRGB(220, 180, 80))
-	addCardStyle(levelLabel, 12, Color3.fromRGB(165, 135, 220))
-	addCardStyle(progressBack, 9, Color3.fromRGB(110, 100, 145))
-	addCardStyle(progressFill, 9, Color3.fromRGB(115, 245, 190))
-
-	local function createTouchSteeringButton(name: string, label: string, anchor: Vector2, position: UDim2, keyCode: Enum.KeyCode)
-		local button = Instance.new("TextButton")
-		button.Name = name
-		button.AnchorPoint = anchor
-		button.Position = position
-		button.Size = UDim2.fromOffset(104, 104)
-		button.BackgroundColor3 = Color3.fromRGB(48, 39, 72)
-		button.BackgroundTransparency = 0.18
-		button.Text = label
-		button.TextColor3 = Color3.fromRGB(245, 238, 255)
-		button.TextSize = 48
-		button.Font = Enum.Font.GothamBlack
-		button.Visible = UserInputService.TouchEnabled
-		button.Parent = gui
-		addCardStyle(button, 52, Color3.fromRGB(175, 150, 235))
-		button.InputBegan:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-				held[keyCode] = true
-				sendAxisIfChanged()
-			end
-		end)
-		button.InputEnded:Connect(function(input)
-			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-				held[keyCode] = nil
-				sendAxisIfChanged()
-			end
-		end)
-		button.MouseLeave:Connect(function()
-			if held[keyCode] then
-				held[keyCode] = nil
-				sendAxisIfChanged()
-			end
-		end)
-	end
-	createTouchSteeringButton("SteerLeftTouch", "‹", Vector2.new(0, 1), UDim2.new(0, 28, 1, -28), Enum.KeyCode.A)
-	createTouchSteeringButton("SteerRightTouch", "›", Vector2.new(1, 1), UDim2.new(1, -28, 1, -28), Enum.KeyCode.D)
-
-	local function updateCount()
-		counter.Text = "WIZARDS  " .. tostring(player:GetAttribute("FollowerCount") or 4)
-	end
-	local function updateEconomy()
-		coinsLabel.Text = "COINS  " .. tostring(player:GetAttribute("Coins") or 0)
-	end
-	local function updateLevel()
-		local level = player:GetAttribute("Level") or 1
-		local progress = math.clamp(player:GetAttribute("LevelProgress") or 0, 0, 1)
-		levelLabel.Text = "LEVEL  " .. tostring(level) .. "   •   " .. tostring(math.floor(progress * 100)) .. "%"
-		progressFill.Size = UDim2.fromScale(progress, 1)
-	end
-	player:GetAttributeChangedSignal("FollowerCount"):Connect(updateCount)
-	player:GetAttributeChangedSignal("GateResult"):Connect(function()
-		resultLabel.Text = tostring(player:GetAttribute("GateResult") or "")
-	end)
-	player:GetAttributeChangedSignal("CombatMessage"):Connect(function()
-		combatLabel.Text = tostring(player:GetAttribute("CombatMessage") or "")
-	end)
-	player:GetAttributeChangedSignal("Coins"):Connect(updateEconomy)
-	player:GetAttributeChangedSignal("Level"):Connect(updateLevel)
-	player:GetAttributeChangedSignal("LevelProgress"):Connect(updateLevel)
-	player:GetAttributeChangedSignal("LevelMessage"):Connect(function()
-		levelMessage.Text = tostring(player:GetAttribute("LevelMessage") or "")
-	end)
-	updateCount()
-	updateEconomy()
-	updateLevel()
-	resultLabel.Text = tostring(player:GetAttribute("GateResult") or "")
-	combatLabel.Text = tostring(player:GetAttribute("CombatMessage") or "")
-	levelMessage.Text = tostring(player:GetAttribute("LevelMessage") or "")
 end
+Input.InputEnded:Connect(function(input)
+	inputs[input],inputs[input.KeyCode] = nil,nil
+	if input.KeyCode==Enum.KeyCode.Thumbstick1 then stick = 0 end
+	setInput()
+end)
+local function release()
+	inputs,stick = {},0
+	setInput()
+end
+Input.WindowFocusReleased:Connect(release)
+Input.TextBoxFocused:Connect(release)
+Input.GamepadDisconnected:Connect(release)
+leave.Activated:Connect(function() channel:FireServer("Exit") end)
 
-createHud()
-
-RunService.RenderStepped:Connect(function()
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid and humanoid.Health > 0 then
-		-- Only world-space X movement is allowed; W/S and jump are sunk above.
-		humanoid:Move(Vector3.new(getAxis(), 0, 0), false)
+local function start(s)
+	run = s
+	track,snapshotDistance = s.objects,0
+	age,clock,displayX,serverX,axis = 0,0,0,0,0
+	local camera = workspace.CurrentCamera
+	fieldOfView,touchEnabled = camera.FieldOfView,GuiService.TouchControlsEnabled
+	GuiService.TouchControlsEnabled = false
+	Actions:BindActionAtPriority("RunSteering",steer,false,3001,
+		Enum.KeyCode.A,Enum.KeyCode.D,Enum.KeyCode.Left,Enum.KeyCode.Right,
+		Enum.KeyCode.DPadLeft,Enum.KeyCode.DPadRight,Enum.KeyCode.Thumbstick1,
+		Enum.KeyCode.W,Enum.KeyCode.S,Enum.KeyCode.Space,Enum.KeyCode.ButtonA)
+	camera.CameraType = Enum.CameraType.Scriptable
+	folder = Instance.new("Folder")
+	folder.Name = "PersonalRun"
+	folder.Parent = workspace
+	crowd = Crowd.new(folder,player.Character)
+	view = View.new(folder)
+	hud()
+	message(Input.TouchEnabled and "Hold ◀ or ▶  •  Shoot gates to charge them" or "A / D   •   Line up shots to charge gates",2.5)
+end
+local function finish(reason,reward,kills,stage)
+	if not run then return end
+	Actions:UnbindAction("RunSteering")
+	run = nil
+	release()
+	crowd:destroy()
+	view:destroy()
+	folder:Destroy()
+	local camera = workspace.CurrentCamera
+	camera.FieldOfView = fieldOfView
+	camera.CameraType = Enum.CameraType.Custom
+	local human = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if human then camera.CameraSubject = human end
+	GuiService.TouchControlsEnabled = touchEnabled
+	hud()
+	local result = reason=="Clear" and ("Level "..stage.." clear") or (reason=="Defeat" and "Army fallen" or "Back at camp")
+	message(result.."   •   "..kills.." kills   •   +"..reward.." gold",4)
+end
+local function frame(distance,x,count,objects,bolts,event,notice)
+	if not run then return end
+	serverX,age = x,0
+	snapshotDistance = distance
+	run.count,run.objects,run.shots = count,{},{}
+	for i=1,#objects,2 do
+		local o = track[objects[i]]
+		if o.value then o.value = objects[i+1] else o.hp = objects[i+1] end
+		table.insert(run.objects,o)
 	end
+	for i=1,#bolts,3 do
+		table.insert(run.shots,{id=bolts[i],x=bolts[i+1],at=bolts[i+2]+run.distance-distance})
+	end
+	if event~=run.event then message(notice) end
+	run.event = event
+	units.Text = count.." MAGES"
+	if distance>=728 and distance<750 and not run.warned then
+		run.warned = true
+		message("WARDEN   •   Focus fire down the center",2.25)
+	end
+end
+local handlers = {Start=start,Frame=frame,End=finish,Message=message}
+channel.OnClientEvent:Connect(function(cmd,...)
+	handlers[cmd](...)
 end)
-
-player.CharacterAdded:Connect(function()
-	lastAxis = 0
-	table.clear(held)
-	steeringRemote:FireServer(0)
+RunService:BindToRenderStep("StarfallCamera",Enum.RenderPriority.Camera.Value+1,function(dt)
+	if noticeUntil and os.clock()>noticeUntil then toast.Visible = false noticeUntil = nil end
+	if not run then return end
+	local camera = workspace.CurrentCamera
+	clock = clock+dt
+	local step = math.min(dt,math.max(0,0.15-age))
+	age = age+dt
+	local target = snapshotDistance+math.min(age,0.15)*C.Movement.ForwardSpeed
+	local errorZ = target-(run.distance+step*C.Movement.ForwardSpeed)
+	local advance = math.max(0,step*C.Movement.ForwardSpeed+errorZ*math.min(1,dt*14))
+	run.distance = math.min(C.Progression.LevelLength,run.distance+advance)
+	for _,b in ipairs(run.shots) do
+		b.at = b.at+step*C.Combat.ProjectileSpeed+advance
+	end
+	displayX = Rules.steer(displayX,axis,dt)
+	if axis==0 and os.clock()-lastChange>0.18 then
+		displayX = displayX+(serverX-displayX)*(1-math.exp(-12*dt))
+	end
+	crowd:update(dt,displayX,run.count,clock)
+	view:update(dt,run)
+	local aspect = camera.ViewportSize.X/math.max(1,camera.ViewportSize.Y)
+	local zoom = math.clamp(0.95/aspect,1,2.3)
+	local pan = displayX*0.16
+	camera.FieldOfView = 60
+	camera.CFrame = CFrame.lookAt(Vector3.new(pan,600+28*zoom,34*zoom),Vector3.new(pan,600,-19*zoom))
+	camera.Focus = CFrame.new(pan,600,-15)
+	fill.Size = UDim2.fromScale(run.distance/C.Progression.LevelLength,1)
 end)
+channel:FireServer("Ready")

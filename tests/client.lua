@@ -1,0 +1,83 @@
+-- Lua smoke test for snapshot decoding, fallback geometry and camera cleanup. No engine rendering.
+local R=dofile('tests/loadRules.lua')
+local function signal() return {Connect=function(self,f) self.fire=f end} end
+local vec={}
+local function v(x,y,z) return setmetatable({X=x or 0,Y=y or 0,Z=z or 0,Rotation={}},vec) end
+vec.__add=function(a,b) return v(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end
+vec.__mul=function(a,b) return a end
+vec.__sub=function(a,b) return v(a.X-b.X,a.Y-b.Y,a.Z-b.Z) end
+vec.__index={Lerp=function(a) return a end}
+local function empty() end
+local function node(class,parent)
+ local n={ClassName=class,Parent=parent,AbsoluteSize=v(800,600),Activated=signal(),InputBegan=signal(),Changed=signal(),AttributeChanged=signal(),children={}}
+ function n:Destroy() self.destroyed=true end
+ function n:ClearAllChildren() self.children={} end
+ function n:GetChildren() return self.children end
+ function n:Clone() return self end
+ function n:GetPropertyChangedSignal() return signal() end
+ function n:GetAttribute() return 0 end
+ function n:WaitForChild(k) return assert(self[k],k) end
+ function n:FindFirstChild(k) return self[k] end
+ function n:FindFirstChildOfClass(k) return self[k] end
+ function n:PivotTo(cf) self.cf=cf end
+ function n:GetPivot() return {Position=self.cf} end
+ return setmetatable(n,{__newindex=function(t,k,val) if k=="Parent" and val then table.insert(val.children,t) end rawset(t,k,val) end})
+end
+local remote={OnClientEvent=signal(),FireServer=empty}
+local player=node()
+player.PlayerGui=node()
+player.Character=node()
+player.leaderstats=node()
+player.leaderstats.Coins=node()
+player.leaderstats.Coins.Value=0
+player.leaderstats.Level=node()
+player.leaderstats.Level.Value=1
+local storage=node()
+storage.Runway=remote
+storage.Shared=node()
+storage.Shared.GameConfig=dofile("src/shared/GameConfig.lua")
+storage.Shared.RunRules=R
+local input={InputEnded=signal(),WindowFocusReleased=signal(),TextBoxFocused=signal(),GamepadDisconnected=signal()}
+local step
+local services={Players={LocalPlayer=player},ReplicatedStorage=storage,RunService={BindToRenderStep=function(_,_,_,f) step=f end},UserInputService=input,GuiService={},ContextActionService={BindActionAtPriority=empty,UnbindAction=empty},TweenService={Create=function() return {Play=empty} end},Debris={AddItem=empty}}
+game={GetService=function(_,k) return assert(services[k],k) end}
+workspace=node()
+workspace.CurrentCamera={FieldOfView=70,ViewportSize=v(1200,800)}
+workspace.BulkMoveTo=empty
+Instance={new=node}
+Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function() return setmetatable({},{__index=function(_,k) return k end}) end})
+CFrame={new=function(x,y,z) if type(x)=="table" then return x end return v(x,y,z) end,Angles=v,lookAt=v,identity=v()}
+Vector3={new=v}
+Vector2=Vector3
+Color3={fromRGB=v}
+UDim=Vector3
+UDim2={fromOffset=v,fromScale=v,new=v}
+TweenInfo=Vector3
+table.clear=function(t) for k in pairs(t) do t[k]=nil end end
+math.clamp=function(x,l,h) return math.max(l,math.min(x,h)) end
+require=function(m) return m end
+script={Parent={Crowd=dofile('src/client/Crowd.lua'),RunView=dofile('src/client/RunView.lua')}}
+script.Parent.WaitForChild=function(self,k) return self[k] end
+dofile('src/client/Bootstrap.client.lua')
+local send=remote.OnClientEvent.fire
+for _,lane in ipairs({-11,0,11}) do
+ local s=R.new(1,0,0)
+ send('Start',R.new(1,0,0))
+ while not s.result do
+  for i=1,3 do
+   R.step(s,math.clamp((s.distance>728 and 0 or lane)-s.x,-1,1),1/30)
+  end
+  local o,b={},{}
+  for _,obj in ipairs(s.objects) do
+   if obj.at<=s.distance+185 then table.insert(o,obj.id) table.insert(o,obj.value or obj.hp) end
+  end
+  for _,shot in ipairs(s.shots) do table.insert(b,shot.id) table.insert(b,shot.x) table.insert(b,shot.at) end
+  if not s.result then
+   send('Frame',s.distance,s.x,s.count,o,b,s.event,s.notice)
+   for i=1,6 do step(1/60) end
+  end
+ end
+ send('End',s.result,s.coins,s.kills,1)
+ assert(workspace.CurrentCamera.FieldOfView==70)
+end
+print('Three client runs passed')
