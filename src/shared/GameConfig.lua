@@ -11,6 +11,9 @@ local GameConfig = {
 		FloorWidth = 90,
 		FloorThickness = 2,
 	},
+	Army = {
+		StartingFollowers = 4,
+	},
 }
 
 return GameConfig
