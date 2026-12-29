@@ -237,7 +237,7 @@ local function tickPlayer(player,p,dt)
 		for _,b in ipairs(s.shots) do
 			table.insert(bolts,string.pack("<I2i2i2",b.id%65536,math.floor(b.x*100),math.floor((s.distance-b.at)*100)))
 		end
-		channel:FireClient(player,"Frame",s.distance,s.x,s.count,objects,table.concat(bolts),s.event,s.notice,s.coins,s.boost,movers,s.paused)
+		channel:FireClient(player,"Frame",s.distance,s.x,s.count,objects,table.concat(bolts),s.event,s.notice,s.coins,s.boost,movers,s.paused,s.strike)
 	end
 end
 

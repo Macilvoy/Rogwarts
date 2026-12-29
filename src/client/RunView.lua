@@ -63,14 +63,18 @@ local function badge(anchor, width, height, health)
 	return label, stroke, bar
 end
 
-local sand = rgb(248,204,116)
-local ochre = rgb(209,117,61)
+local themes={
+	{name="Sunpass",ground=rgb(248,204,116),rock=rgb(209,117,61),rim=rgb(247,176,83),sky=rgb(255,211,135)},
+	{name="Briar Hollow",ground=rgb(147,192,86),rock=rgb(85,110,89),rim=rgb(112,165,82),sky=rgb(164,224,241)},
+	{name="Frostspire",ground=rgb(215,242,255),rock=rgb(86,127,178),rim=rgb(164,212,246),sky=rgb(193,217,255)},
+}
 local brush = rgb(80,150,90)
 local pine = rgb(124,65,42)
 local boards = {rgb(196,126,75),rgb(216,148,86),rgb(199,130,74),rgb(209,139,83)}
-local function bridgeSection(parent,i)
+local function bridgeSection(parent,i,theme)
+	local sand,ochre=theme.ground,theme.rock
 	local model=Instance.new("Model")
-	model.Name="Sunpass"
+	model.Name=theme.name
 	for j=0,9 do
 		local z=-14.4+j*3.2
 		block(model,V(29,0.7,3.13),transform(0,-0.35,z),boards[1+(j+i*3)%4],Enum.Material.Wood)
@@ -86,9 +90,9 @@ local function bridgeSection(parent,i)
 		local x=31+(i*9+side*7)%12
 		local h=9+(i*11+side*3)%20
 		prop(15,h,17,x,h/2-1,0,ochre)
-		prop(13,h*0.55,14,x,h*1.22,0,rgb(224,144,75))
-		prop(13.7,1,14.5,x,h*1.5-1,0,rgb(247,176,83))
-		prop(9,h*0.6,10,x-6,h*0.3-1,5,rgb(193,100,56),0.13)
+		prop(13,h*0.55,14,x,h*1.22,0,theme.rock:Lerp(theme.rim,0.5))
+		prop(13.7,1,14.5,x,h*1.5-1,0,theme.rim)
+		prop(9,h*0.6,10,x-6,h*0.3-1,5,ochre,0.13)
 		for j=1,3 do
 			prop(j+0.5,j*0.8,2+j,17+j,0.35,-10+j*1.6,ochre,j*0.36)
 		end
@@ -97,6 +101,18 @@ local function bridgeSection(parent,i)
 			prop(3,3,0.35,17,5,6,gold,0.785)
 			prop(0.46,1.5,0.4,17,5.35,6,ink)
 			prop(0.48,0.48,0.42,17,4.15,6,ink)
+		elseif theme==themes[2] then
+			prop(1.3,6,1.3,20,3,7,pine)
+			for layer=1,3 do
+				local size=8-1.65*layer
+				prop(size,3.8,size,20,2.2+layer*2.1,7,brush:Lerp(theme.rim,layer*0.24))
+			end
+		elseif theme==themes[3] then
+			for j=1,3 do
+				local x=18+j
+				prop(1.8,5+j,1.8,x,1+j*0.48,6+j,theme.rim,(j-2)*0.42)
+				prop(1.5,1.5,1.5,x+(j-2),3.3+j,6+j,ice,0.78)
+			end
 		else
 			prop(1.5,6.5,1.5,19,3,6,brush)
 			prop(1,2.5,1,17,3.6,6,brush)
@@ -107,20 +123,35 @@ local function bridgeSection(parent,i)
 	return place(model,parent,0,i*32-210)
 end
 
-local function arch(model, width, color)
-	local trim = {}
-	for _, side in ipairs({-1, 1}) do
-		local x = side * (width / 2 - 0.35)
-		block(model, V(0.7, 8, 0.8), transform(x, 4, 0), ink)
-		table.insert(trim, block(model, V(0.24, 8, 0.16), transform(x, 4, 0.44), color, glow))
-		block(model, V(1, 1, 1), transform(x, 8, 0) * rotate(0, 0, 0.78), gold)
+local function arch(model,width,color,target)
+	local trim={}
+	target.posts={}
+	for _,side in ipairs({-1,1}) do
+		local post=block(model,V(0.7,8,0.8),transform(),ink)
+		local stripe=block(model,V(0.24,8,0.16),transform(),color,glow)
+		local cap=block(model,V(1,1,1),transform(),gold)
+		table.insert(trim,stripe)
+		table.insert(target.posts,{side=side,post=post,stripe=stripe,cap=cap})
 	end
-	table.insert(trim, block(model, V(width, 0.28, 0.55), transform(0, 7.8, 0), color, glow))
-	local sheet = block(model, V(width - 1, 7.7, 0.2), transform(0, 3.85, 0), color, glow)
-	sheet.Transparency = 0.32
-	sheet.Material = Enum.Material.SmoothPlastic
-	table.insert(trim, sheet)
+	target.beam=block(model,V(width,0.28,0.55),transform(0,7.8,0),color,glow)
+	target.sheet=block(model,V(width-1,7.7,0.2),transform(0,3.85,0),color)
+	table.insert(trim,target.beam)
+	table.insert(trim,target.sheet)
 	return trim
+end
+
+local function fitGate(t,width,pose)
+	if t.width==width then return end
+	t.width=width
+	t.sheet.Size=V(width-1,7.7,0.2)
+	t.beam.Size=V(width,0.28,0.55)
+	t.text.Parent.Size=UDim2.fromScale(math.min(12,width-0.75),3.55)
+	for _,p in ipairs(t.posts) do
+		local x=p.side*(width/2-0.35)
+		p.post.CFrame=pose*transform(x,4,0)
+		p.stripe.CFrame=pose*transform(x,4,0.44)
+		p.cap.CFrame=pose*transform(x,8,0)*rotate(0,0,0.78)
+	end
 end
 
 local function wall(model, width, stone)
@@ -180,7 +211,7 @@ local function makeTarget(parent, o, z)
 	local foe = boss or o.kind == "goblin" or o.kind=="guard"
 	local target = {model=m,gate=gate,foe=foe,rune=o.kind=="rune",kind=o.kind}
 	if gate then
-		target.trim = arch(m, o.width*0.72, mint)
+		target.trim = arch(m, o.width*0.72, mint,target)
 	elseif target.rune then
 		block(m,V(2.7,2.7,2.7),transform(0,3,0)*rotate(0.5,0.6,0.78),gold,glow)
 		for i=0,7 do
@@ -286,7 +317,8 @@ local function floatText(self,t,text,color)
 	game:GetService("Debris"):AddItem(part,0.6)
 end
 
-function View.new(folder)
+function View.new(folder,level)
+	local theme=themes[(level-1)%#themes+1]
 	local root = Instance.new("Folder")
 	root.Name = "AstralCauseway"
 	root.Parent = folder
@@ -296,11 +328,20 @@ function View.new(folder)
 	end
 	place(pointer,root,0,-2)
 	local self = setmetatable({pointer=pointer,root = root, tiles = {}, targets = {}, bolts = {}, time = 0}, View)
-	block(root, V(1800, 1, 1800), transform(origin + V(0, -5, 0)), sand)
+	block(root, V(1800, 1, 1800), transform(origin + V(0, -5, 0)), theme.ground)
 	block(root, V(40, 1, 320), transform(origin + V(0, -1.1, -90)), ink)
-	block(root,V(600,110,2),transform(origin+V(0,48,-204)),rgb(255,211,135))
+	block(root,V(600,110,2),transform(origin+V(0,48,-204)),theme.sky)
 	block(root,V(36,36,4),transform(origin+V(-41,42,-199)),rgb(255,240,151),glow).Shape=Enum.PartType.Ball
-	for i = 0, 8 do self.tiles[i + 1] = bridgeSection(root, i) end
+	for _,x in ipairs({-4.8,4.8}) do
+		local seam=block(root,V(0.09,0.04,154),transform(origin+V(x,0.03,-60)),gold)
+		seam.Transparency=0.52
+	end
+	self.warning=block(root,V(9.6,0.08,48),transform(),rose,glow)
+	self.spell=block(root,V(2.2,2.2,2.2),transform(),gold,glow)
+	self.spell.Shape=Enum.PartType.Ball
+	self.warning.Transparency,self.spell.Transparency=1,1
+	for i = 0, 8 do self.tiles[i + 1] = bridgeSection(root, i,theme) end
+	self.title=theme.name
 	return self
 end
 
@@ -315,13 +356,17 @@ function View:update(dt, state)
 		local z = ((i - 1) * 32 + distance) % 288 - 230
 		tile:PivotTo(transform(origin + V(0, 0, z)))
 	end
-	if distance >= 710 then
-		if not self.finish then
-			local finish = Instance.new("Model")
-			arch(finish, 28.8, gold)
-			self.finish = place(finish, self.root, 0, distance - 900)
-		end
-		self.finish:PivotTo(transform(origin + V(0, 0, distance - 900)))
+	local attack=state.strike
+	if attack then
+		local fraction=math.min(1,attack.elapsed/attack.delay)
+		local x=attack.x*0.72
+		self.warning.Size=V(attack.width*0.72,0.08,48)
+		self.warning.CFrame=transform(origin+V(x,0.1,-10))
+		self.warning.Transparency=attack.fired and 0.12 or 0.69-0.3*fraction+0.08*math.sin(self.time*20)
+		self.spell.Transparency=attack.fired and 1 or 0
+		self.spell.CFrame=transform(origin+V(x*fraction,7*(1-fraction)+1.5,-34*(1-fraction)))
+	else
+		self.warning.Transparency,self.spell.Transparency=1,1
 	end
 	for _, o in ipairs(state.objects) do
 		local z = distance - o.at
@@ -338,23 +383,24 @@ function View:update(dt, state)
 				local chosen=x>=o.x-o.width/2 and x<o.x+o.width/2
 				t.trim[#t.trim].Transparency=chosen and 0.20 or 0.48
 			end
-			local y = t.foe and math.abs(math.sin(self.time * 8 + o.x)) * 0.33 or 0
+			local y = t.foe and o.kind~="boss" and o.kind~="ogre" and math.abs(math.sin(self.time * 8 + o.x)) * 0.33 or 0
 			local sway = t.foe and 0.055*math.sin(self.time*8+o.id) or 0
 			if t.rune then y = 0.55*math.sin(self.time*4) end
 			local big=o.kind=="boss" or o.kind=="ogre"
 			local wind=o.windup or 0
-			local strike=wind<0 and math.max(0,(-wind-0.18)/0.24) or 0
-			local windup=math.max(0,wind)/(big and 0.78 or 0.16)
+			local strike=big and attack and attack.fired and 1 or 0
+			local windup=math.max(0,wind)
 			if big then
 				t.text.BackgroundColor3=windup>0.5 and rose or ink
 				t.text.Text=state.paused and tostring(math.ceil(o.hp)) or "◆ "..math.ceil(o.hp)
 			end
-			local lunge=math.min(1,strike)*(big and 2.4 or 0.85)
-			local pose=transform(origin+V(o.x*0.72,y,z+lunge))*rotate(windup*0.10-lunge*0.085,0,sway)
+			local lunge=big and 0 or windup*0.8
+			local pose=transform(origin+V(o.x*0.72,y,z+lunge))*rotate(windup*0.10-lunge*0.085-strike*0.16,0,sway)
 			t.model:PivotTo(pose)
+			if t.gate then fitGate(t,o.width*0.72,pose) end
 			if t.legs and z>-55 then
 				local stride=math.sin(self.time*12+o.id)*0.65
-				if big and z>=-8.2 then stride=0 end
+				if big then stride=0 end
 				for _,leg in ipairs(t.legs) do
 					leg.part.CFrame=pose*transform(leg.side*0.75*leg.scale,leg.scale,0)
 						*rotate(stride*leg.side,0,0)*transform(0,-0.5*leg.scale,0)

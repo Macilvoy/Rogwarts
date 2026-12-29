@@ -66,6 +66,8 @@ local title = label(top,"",pale,73,27,136,40,16)
 local balance = label(top,"",gold,214,27,132,40,16)
 local units = label(top,"",cyan,343,27,115,40,16)
 local hint = label(top,"Loading courtyard…",cyan,200,73,390,36,15)
+local squad=label(screen,"",cyan,0,0,128,32,16)
+squad.Position=UDim2.new(0,79,1,-30)
 local progress = Instance.new("Frame")
 progress.AnchorPoint = Vector2.new(1,0.5)
 progress.Position = UDim2.new(1,-18,0.47,0)
@@ -164,6 +166,8 @@ local function hud()
 	balance.Text = compact(coins.Value).." GOLD"
 	units.Text = (run and run.count or C.Army.StartingFollowers+rank).." MAGES"
 	progress.Visible = run~=nil
+	squad.Visible=run~=nil and not panel.Visible
+	squad.Text=units.Text
 	left.Visible = run~=nil and not panel.Visible and Input.TouchEnabled
 	right.Visible = left.Visible
 	session.Visible = not panel.Visible and not run and player:GetAttribute("Storage")=="Session"
@@ -279,9 +283,9 @@ local function start(s)
 	folder.Name = "PersonalRun"
 	folder.Parent = workspace
 	crowd = Crowd.new(folder,player.Character)
-	view = View.new(folder)
+	view = View.new(folder,s.level)
 	hud()
-	message(Input.TouchEnabled and "Hold ◀ or ▶ to steer" or "A / D   •   Steer to aim",1.5)
+	message("Level "..s.level.."   •   "..view.title.."   •   "..(Input.TouchEnabled and "◀ / ▶" or "A / D"),1.8)
 end
 local function home()
 	panel.Visible,shade.Visible=false,false
@@ -320,13 +324,15 @@ local function finish(reason,reward,kills,stage,score,record,crystals)
 	retry.Text=reason=="Clear" and "BACK TO CAMP" or "TRY AGAIN"
 	panelScale.Scale=ts.Scale
 	shade.Visible,panel.Visible=true,true
+	squad.Visible=false
 	if Input.GamepadEnabled then GuiService.SelectedObject=retry end
 end
-local function frame(distance,x,count,objects,bolts,event,notice,gain,boost,movers,paused)
+local function frame(distance,x,count,objects,bolts,event,notice,gain,boost,movers,paused,strike)
 	if not run or panel.Visible then return end
 	serverX,age = x,0
 	snapshotDistance = distance
 	run.paused=paused
+	run.strike=strike
 	if paused then run.distance=distance end
 	for i=1,#movers,4 do
 		local o=track[movers[i]]
@@ -342,6 +348,7 @@ local function frame(distance,x,count,objects,bolts,event,notice,gain,boost,move
 		local id,bx,z = string.unpack("<I2i2i2",bolts,i)
 		table.insert(run.shots,{id=id,x=bx/100,at=run.distance-z/100})
 	end
+	Rules.resizeGates(run.objects)
 	run.boost = boost
 	earned.Text = "+"..compact(gain).." GOLD"..(boost>distance and "   •   2× DMG" or "")
 	percent.Text = math.floor(100*distance/C.Progression.LevelLength).."%"
@@ -360,9 +367,10 @@ local function frame(distance,x,count,objects,bolts,event,notice,gain,boost,move
 	end
 	run.event = event
 	units.Text = count.." MAGES"
+	squad.Text=units.Text
 	if distance>=770 and distance<797 and not run.warned then
 		run.warned = true
-		message("WARDEN   •   Keep your spells on target",1.5)
+		message("WARDEN   •   Dodge the red lane",1.5)
 	end
 end
 local handlers = {Start=start,Frame=frame,End=finish,Message=message,Home=home}
@@ -380,7 +388,7 @@ RunService:BindToRenderStep("StarfallCamera",Enum.RenderPriority.Camera.Value+1,
 	clock = clock+dt
 	local step = math.min(dt,math.max(0,0.15-age))
 	age = age+dt
-	local speed = run.paused and 0 or C.Movement.ForwardSpeed
+	local speed = run.paused and 0 or run.speed
 	local target = snapshotDistance+math.min(age,0.15)*speed
 	local errorZ = target-(run.distance+step*speed)
 	local advance = math.max(0,step*speed+errorZ*math.min(1,dt*14))
