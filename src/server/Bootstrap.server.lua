@@ -12,14 +12,14 @@ remotes.Parent = ReplicatedStorage
 
 local steeringRemote = remotes:FindFirstChild("SteeringInput") or Instance.new("RemoteEvent")
 steeringRemote.Name = "SteeringInput"
-steeringRemote.Parent = remotes
+steeringRemote.Parent = ReplicatedStorage:WaitForChild("Remotes")
 
 local world = workspace:FindFirstChild("RogwartsWorld") or Instance.new("Folder")
 world.Name = "RogwartsWorld"
 world.Parent = workspace
 
 for _, child in ipairs(world:GetChildren()) do
-	if child.Name == "Runway" or child.Name == "RunwayEdge" or child.Name == "RunwaySection" then
+	if child.Name == "RunwaySection" then
 		child:Destroy()
 	end
 end
@@ -34,21 +34,10 @@ movementBounds.Name = "MovementBounds"
 movementBounds.Parent = world
 movementBounds:ClearAllChildren()
 
-local function createMovementBarriers(centerZ: number)
-	movementBounds:ClearAllChildren()
-	for _, offset in ipairs({ -2.5, 2.5 }) do
-		local barrier = Instance.new("Part")
-		barrier.Name = "ForwardBackwardBarrier"
-		barrier.Size = Vector3.new(200, 16, 2)
-		barrier.Position = Vector3.new(0, 6, centerZ + offset)
-		barrier.Anchored = true
-		barrier.Transparency = 1
-		barrier.CanCollide = true
-		barrier.CanTouch = false
-		barrier.CanQuery = false
-		barrier.Parent = movementBounds
-	end
-end
+local gateFolder = world:FindFirstChild("RecruitmentGates") or Instance.new("Folder")
+gateFolder.Name = "RecruitmentGates"
+gateFolder.Parent = world
+gateFolder:ClearAllChildren()
 
 type RunwaySection = {
 	centerZ: number,
@@ -56,8 +45,15 @@ type RunwaySection = {
 }
 
 local sections: { RunwaySection } = {}
+local steeringByPlayer: { [Player]: number } = {}
+local squadsByPlayer: { [Player]: { Model } } = {}
+local followerCountByPlayer: { [Player]: number } = {}
+local laneZByPlayer: { [Player]: number } = {}
+local gateModels: { Model } = {}
+
 local sectionLength = GameConfig.World.SectionLength
 local halfWidth = GameConfig.World.FloorWidth / 2
+local gateZ = -85
 
 local function createPart(parent: Instance, name: string, size: Vector3, position: Vector3, color: Color3, material: Enum.Material): Part
 	local part = Instance.new("Part")
@@ -86,6 +82,22 @@ local function createSection(centerZ: number)
 	table.insert(sections, { centerZ = centerZ, parts = parts })
 end
 
+local function createMovementBarriers(centerZ: number)
+	movementBounds:ClearAllChildren()
+	for _, offset in ipairs({ -2.5, 2.5 }) do
+		local barrier = Instance.new("Part")
+		barrier.Name = "ForwardBackwardBarrier"
+		barrier.Size = Vector3.new(200, 16, 2)
+		barrier.Position = Vector3.new(0, 6, centerZ + offset)
+		barrier.Anchored = true
+		barrier.Transparency = 1
+		barrier.CanCollide = true
+		barrier.CanTouch = false
+		barrier.CanQuery = false
+		barrier.Parent = movementBounds
+	end
+end
+
 local function makeFollowerPart(parent: Instance, name: string, size: Vector3, localPosition: Vector3, color: Color3, shape: Enum.PartType?): Part
 	local part = Instance.new("Part")
 	part.Name = name
@@ -98,9 +110,7 @@ local function makeFollowerPart(parent: Instance, name: string, size: Vector3, l
 	part.Material = Enum.Material.SmoothPlastic
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	if shape then
-		part.Shape = shape
-	end
+	if shape then part.Shape = shape end
 	part.CFrame = CFrame.new(localPosition)
 	part.Parent = parent
 	return part
@@ -132,35 +142,33 @@ local function createWizardSquad(player: Player, count: number): { Model }
 		model.PrimaryPart = robe
 		table.insert(followers, model)
 	end
-
 	return followers
 end
-
-
-local gateFolder = world:FindFirstChild("RecruitmentGates") or Instance.new("Folder")
-gateFolder.Name = "RecruitmentGates"
-gateFolder.Parent = world
-gateFolder:ClearAllChildren()
 
 local function buildGate(x: number, z: number, label: string, color: Color3): Model
 	local model = Instance.new("Model")
 	model.Name = "RecruitmentGate"
 	model.Parent = gateFolder
-	local function part(name: string, size: Vector3, pos: Vector3)
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Size = size
-		p.Position = pos
-		p.Anchored = true
-		p.CanCollide = false
-		p.Color = color
-		p.Material = Enum.Material.Neon
-		p.Parent = model
-		return p
+
+	local function makePart(name: string, size: Vector3, position: Vector3): Part
+		local part = Instance.new("Part")
+		part.Name = name
+		part.Size = size
+		part.Position = position
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanTouch = false
+		part.CanQuery = false
+		part.Color = color
+		part.Material = Enum.Material.Neon
+		part.Parent = model
+		return part
 	end
-	part("LeftPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x - 10, 5, z))
-	part("RightPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x + 10, 5, z))
-	local top = part("TopBar", Vector3.new(21.5, 1.5, 1.5), Vector3.new(x, 10, z))
+
+	makePart("LeftPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x - 10, 5, z))
+	makePart("RightPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x + 10, 5, z))
+	local top = makePart("TopBar", Vector3.new(21.5, 1.5, 1.5), Vector3.new(x, 10, z))
+
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(220, 90)
 	gui.Adornee = top
@@ -183,29 +191,10 @@ local function spawnGatePair(z: number)
 end
 
 local function refreshSquad(player: Player)
-	local old = squadsFolder:FindFirstChild(tostring(player.UserId))
-	if old then old:Destroy() end
+	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
+	if oldFolder then oldFolder:Destroy() end
 	squadsByPlayer[player] = createWizardSquad(player, followerCountByPlayer[player] or 1)
 end
-
-createSection(0)
-createSection(-sectionLength)
-createSection(-sectionLength * 2)
-spawnGatePair(gateZ)
-
-local steeringByPlayer: { [Player]: number } = {}
-local squadsByPlayer: { [Player]: { Model } } = {}
-local laneZByPlayer: { [Player]: number } = {}
-local followerCountByPlayer: { [Player]: number } = {}
-local gateZ = -85
-local gateModels: { Model } = {}
-
-steeringRemote.OnServerEvent:Connect(function(player: Player, axis: any)
-	if typeof(axis) ~= "number" then
-		return
-	end
-	steeringByPlayer[player] = math.clamp(axis, -1, 1)
-end)
 
 local function setupCharacter(player: Player, character: Model)
 	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
@@ -221,9 +210,7 @@ local function setupCharacter(player: Player, character: Model)
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(0, 0, -1))
 
 	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
-	if oldFolder then
-		oldFolder:Destroy()
-	end
+	if oldFolder then oldFolder:Destroy() end
 	followerCountByPlayer[player] = GameConfig.Army.StartingFollowers
 	player:SetAttribute("FollowerCount", followerCountByPlayer[player])
 	squadsByPlayer[player] = createWizardSquad(player, followerCountByPlayer[player])
@@ -231,12 +218,18 @@ end
 
 local function onPlayerAdded(player: Player)
 	player.CharacterAdded:Connect(function(character)
-		setupCharacter(player, character)
+		task.spawn(setupCharacter, player, character)
 	end)
 	if player.Character then
 		task.spawn(setupCharacter, player, player.Character)
 	end
 end
+
+steeringRemote.OnServerEvent:Connect(function(player: Player, axis: any)
+	if typeof(axis) == "number" then
+		steeringByPlayer[player] = math.clamp(axis, -1, 1)
+	end
+end)
 
 Players.PlayerAdded:Connect(onPlayerAdded)
 for _, player in ipairs(Players:GetPlayers()) do
@@ -249,10 +242,13 @@ Players.PlayerRemoving:Connect(function(player)
 	followerCountByPlayer[player] = nil
 	squadsByPlayer[player] = nil
 	local folder = squadsFolder:FindFirstChild(tostring(player.UserId))
-	if folder then
-		folder:Destroy()
-	end
+	if folder then folder:Destroy() end
 end)
+
+createSection(0)
+createSection(-sectionLength)
+createSection(-sectionLength * 2)
+spawnGatePair(gateZ)
 
 RunService.Heartbeat:Connect(function(deltaTime)
 	local travel = GameConfig.Movement.ForwardSpeed * deltaTime
@@ -283,21 +279,25 @@ RunService.Heartbeat:Connect(function(deltaTime)
 
 	for _, gate in ipairs(gateModels) do
 		for _, item in ipairs(gate:GetDescendants()) do
-			if item:IsA("BasePart") then item.Position += Vector3.new(0, 0, travel) end
+			if item:IsA("BasePart") then
+				item.Position += Vector3.new(0, 0, travel)
+			end
 		end
 	end
 	gateZ += travel
-	local firstPlayer = Players:GetPlayers()[1]
-	local firstRoot = firstPlayer and firstPlayer.Character and firstPlayer.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if firstRoot and gateZ >= firstRoot.Position.Z then
-		local x = firstRoot.Position.X
+
+	local player = Players:GetPlayers()[1]
+	local character = player and player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and gateZ >= root.Position.Z then
+		local x = root.Position.X
 		local reward = if x >= -31 and x <= -9 then "add" elseif x >= 9 and x <= 31 then "multiply" else "miss"
-		if reward ~= "miss" then
-			local current = followerCountByPlayer[firstPlayer] or GameConfig.Army.StartingFollowers
-			local nextCount = math.clamp(if reward == "add" then current + 5 else current * 2, 1, 250)
-			followerCountByPlayer[firstPlayer] = nextCount
-			firstPlayer:SetAttribute("FollowerCount", nextCount)
-			refreshSquad(firstPlayer)
+		if reward ~= "miss" and player then
+			local current = followerCountByPlayer[player] or GameConfig.Army.StartingFollowers
+			local newCount = math.clamp(if reward == "add" then current + 5 else current * 2, 1, 250)
+			followerCountByPlayer[player] = newCount
+			player:SetAttribute("FollowerCount", newCount)
+			refreshSquad(player)
 		end
 		for _, gate in ipairs(gateModels) do gate:Destroy() end
 		table.clear(gateModels)
@@ -305,19 +305,16 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		spawnGatePair(gateZ)
 	end
 
-	for player, _axis in pairs(steeringByPlayer) do
-		local character = player.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root then
-			local followers = squadsByPlayer[player]
+	for currentPlayer, _axis in pairs(steeringByPlayer) do
+		local currentCharacter = currentPlayer.Character
+		local currentRoot = currentCharacter and currentCharacter:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if currentRoot then
+			local followers = squadsByPlayer[currentPlayer]
 			if followers then
-				local columns = 2
 				for index, follower in ipairs(followers) do
-					local row = math.floor((index - 1) / columns)
-					local column = ((index - 1) % columns)
-					local side = if column == 0 then -2.8 else 2.8
-					local back = 4.5 + row * 3.2
-					follower:PivotTo(root.CFrame * CFrame.new(side, -1.5, back))
+					local row = math.floor((index - 1) / 2)
+					local side = if (index % 2) == 1 then -2.8 else 2.8
+					follower:PivotTo(currentRoot.CFrame * CFrame.new(side, -1.5, 4.5 + row * 3.2))
 				end
 			end
 		end
