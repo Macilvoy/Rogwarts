@@ -165,9 +165,9 @@ local function buildGate(x: number, z: number, label: string, color: Color3): Mo
 		return part
 	end
 
-	makePart("LeftPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x - 10, 5, z))
-	makePart("RightPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x + 10, 5, z))
-	local top = makePart("TopBar", Vector3.new(21.5, 1.5, 1.5), Vector3.new(x, 10, z))
+	makePart("LeftPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x - 21, 5, z))
+	makePart("RightPost", Vector3.new(1.5, 10, 1.5), Vector3.new(x + 21, 5, z))
+	local top = makePart("TopBar", Vector3.new(43.5, 1.5, 1.5), Vector3.new(x, 10, z))
 
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(220, 90)
@@ -291,12 +291,13 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root and gateZ >= root.Position.Z then
 		local x = root.Position.X
-		local reward = if x >= -31 and x <= -9 then "add" elseif x >= 9 and x <= 31 then "multiply" else "miss"
-		if reward ~= "miss" and player then
+		local reward = if x < 0 then "add" else "multiply"
+		if player then
 			local current = followerCountByPlayer[player] or GameConfig.Army.StartingFollowers
 			local newCount = math.clamp(if reward == "add" then current + 5 else current * 2, 1, 250)
 			followerCountByPlayer[player] = newCount
 			player:SetAttribute("FollowerCount", newCount)
+			player:SetAttribute("GateResult", if reward == "add" then "+5 WIZARDS" else "WIZARDS x2")
 			refreshSquad(player)
 		end
 		for _, gate in ipairs(gateModels) do gate:Destroy() end
