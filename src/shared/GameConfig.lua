@@ -7,7 +7,7 @@ local GameConfig = {
 		MaxSideOffset = 34,
 	},
 	World = {
-		FloorLength = 600,
+		SectionLength = 200,
 		FloorWidth = 90,
 		FloorThickness = 2,
 	},
