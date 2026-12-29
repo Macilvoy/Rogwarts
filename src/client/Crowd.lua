@@ -168,12 +168,12 @@ function Crowd:update(dt, x, count, time)
 			unit.model.Parent = self.folder
 		end
 		local errorX = x + dx - unit.x
-		local follow = 1 - math.exp(-dt * (20 - math.min(9, z * 0.75)))
+		local follow = 1 - math.exp(-dt * (18 - math.min(9, z * 0.85)))
 		unit.x = unit.x + errorX * follow
 		unit.z = unit.z + (z - unit.z) * follow
 		local stride = math.sin(time * 15 + i * 2.4)
-		local lean = math.clamp(-errorX * 0.065, -0.18, 0.18)
-		local body = new(unit.x, 600.05 + 0.13 * stride * stride, unit.z) * angles(-0.045, 0, lean)
+		local lean = math.clamp(-errorX * 0.085, -0.18, 0.18)
+		local body = new(unit.x, 600.05 + 0.11 * stride * stride, unit.z) * angles(-0.045, 0, lean)
 		local left = body * hip * angles(0.53 * stride, 0, 0) * down
 		local right = body * hip * angles(-0.53 * stride, 0, 0) * down
 		for _, piece in ipairs(unit.pieces) do

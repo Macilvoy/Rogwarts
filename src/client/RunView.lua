@@ -118,7 +118,7 @@ local function wall(model, width, stone)
 	end
 end
 
-local function monster(model, boss)
+local function monster(model, boss,guard)
 	local scale = boss and 2.35 or 1
 	local skin = boss and rgb(164, 78, 190) or rgb(105, 179, 92)
 	local function piece(size, x, y, z, color, angle, material)
@@ -137,6 +137,10 @@ local function monster(model, boss)
 			piece(V(0.45, 1.42, 0.65), side * 0.98, 4.55, 0, gold, -side * 0.33)
 		end
 	end
+	if guard then
+		piece(V(3,0.9,2.1),0,4,0,rim)
+		piece(V(0.45,1,2),0,4.55,0,rose)
+	end
 	if boss then
 		piece(V(2.7, 0.4, 2), 0, 4.25, 0, gold)
 		piece(V(0.8, 0.8, 0.4), 0, 4.55, 1, rose, 0.78, glow)
@@ -147,21 +151,27 @@ local function makeTarget(parent, o, z)
 	local m = Instance.new("Model")
 	m.Name = o.kind
 	local gate = o.kind == "add" or o.kind == "mult"
-	local boss = o.kind == "boss"
-	local foe = boss or o.kind == "goblin"
-	local target = {model = m, gate = gate, foe = foe}
+	local boss = o.kind == "boss" or o.kind=="ogre"
+	local foe = boss or o.kind == "goblin" or o.kind=="guard"
+	local target = {model=m,gate=gate,foe=foe,rune=o.kind=="rune",kind=o.kind}
 	if gate then
 		target.trim = arch(m, o.width, mint)
+	elseif target.rune then
+		block(m,V(2.7,2.7,2.7),transform(0,3,0)*rotate(0.5,0.6,0.78),gold,glow)
+		for i=0,7 do
+			local a = i*math.pi/4
+			block(m,V(0.5,1.8,0.45),transform(3*math.cos(a),3+3*math.sin(a),0)*rotate(0,0,a),ice,glow)
+		end
 	elseif foe then
-		monster(m, boss)
+		monster(m,boss,o.kind=="guard")
 	else
 		wall(m, o.width, o.kind == "stone")
 	end
-	local height = boss and 14 or (foe and 5.7 or 6)
+	local height = boss and 14 or (foe and 5.7 or gate and 4.5 or 6)
 	local anchor = block(m, V(0.2, 0.2, 0.2), transform(0, height, 1.4), ink)
 	anchor.Transparency = 1
 	local width = boss and 14 or (foe and 4.2 or math.min(o.width - 1, 11))
-	target.text, target.stroke, target.bar = badge(anchor, width, foe and not boss and 1.9 or 3.45, not gate)
+	target.text, target.stroke, target.bar = badge(anchor, width, foe and not boss and 1.9 or 3.45, not gate and not target.rune)
 	place(m, parent, o.x, z)
 	return target
 end
@@ -169,15 +179,22 @@ end
 local function refresh(t, o)
 	local value = t.gate and o.value or o.hp
 	if t.value == value then return end
+	-- Leave the horde readable. Only damaged small enemies need a bar.
+	if o.kind=="goblin" or o.kind=="guard" then
+		t.text.Parent.Enabled = o.hp<o.maxHp
+	end
 	local color
-	if t.gate then
+	if t.rune then
+		color = gold
+		t.text.Text = "2× DMG"
+	elseif t.gate then
 		local mult = o.kind == "mult"
 		color = value < (mult and 1 or 0) and rose or (mult and ice or mint)
-		t.text.Text = string.format(mult and "%.1fx" or "%+d", value)
+		t.text.Text = string.format(mult and "%.2fx" or "%+d", value)
 		for _, p in ipairs(t.trim) do p.Color = color end
 	else
 		color = t.foe and rose or (o.kind == "stone" and lilac or gold)
-		local prefix = o.kind == "boss" and "WARDEN  " or ""
+		local prefix = o.kind == "boss" and "WARDEN  " or o.kind=="ogre" and "OGRE  " or ""
 		t.text.Text = prefix .. tostring(math.ceil(value))
 		t.bar.BackgroundColor3 = color
 		t.bar.Size = UDim2.fromScale(0.9 * math.clamp(value / o.maxHp, 0, 1), 0.1)
@@ -205,11 +222,42 @@ local function shatter(root, target)
 	end
 end
 
+local function floatText(self,t,text,color)
+	-- Limit simultaneous callouts when a volley wipes a row.
+	if self.budget<=0 then return end
+	self.budget = self.budget-1
+	local point = t.model:GetPivot().Position+V(0,4,0)
+	local part = block(self.root,V(0.15,0.15,0.15),transform(point),color)
+	part.Transparency = 1
+	local tag = Instance.new("BillboardGui")
+	tag.Size = UDim2.fromOffset(86,27)
+	tag.AlwaysOnTop = true
+	tag.Parent = part
+	local number = Instance.new("TextLabel")
+	number.Size = UDim2.fromScale(1,1)
+	number.TextColor3 = color
+	number.TextStrokeTransparency = 0.2
+	number.BackgroundTransparency = 1
+	number.Font = Enum.Font.GothamBlack
+	number.TextSize = 17
+	number.Text = text
+	number.Parent = tag
+	local tween = game:GetService("TweenService")
+	tween:Create(part,TweenInfo.new(0.55),{CFrame=transform(point+V(0,4,2))}):Play()
+	tween:Create(number,TweenInfo.new(0.58),{TextTransparency=1,TextStrokeTransparency=1}):Play()
+	game:GetService("Debris"):AddItem(part,0.6)
+end
+
 function View.new(folder)
 	local root = Instance.new("Folder")
 	root.Name = "AstralCauseway"
 	root.Parent = folder
-	local self = setmetatable({root = root, tiles = {}, targets = {}, bolts = {}, time = 0}, View)
+	local pointer = Instance.new("Model")
+	for _,side in ipairs({-1,1}) do
+		block(pointer,V(1.65,0.06,0.28),transform(side*0.66,0.09,0)*rotate(0,-side*0.55,0),gold,glow)
+	end
+	place(pointer,root,0,-2)
+	local self = setmetatable({pointer=pointer,root = root, tiles = {}, targets = {}, bolts = {}, time = 0}, View)
 	block(root, V(1800, 1, 1800), transform(origin + V(0, -88, 0)), rgb(84, 91, 152))
 	block(root, V(40, 1, 320), transform(origin + V(0, -1.1, -90)), ink)
 	for i = 0, 8 do self.tiles[i + 1] = bridgeSection(root, i) end
@@ -218,6 +266,10 @@ end
 
 function View:update(dt, state)
 	local distance = state.distance
+	self.pointer:PivotTo(transform(origin+V(state.aimX or state.x,0,-2.6)))
+	if self.time>=(self.refill or 0) then
+		self.budget,self.refill=3,self.time+0.22
+	end
 	self.time = self.time + dt
 	for i, tile in ipairs(self.tiles) do
 		local z = ((i - 1) * 32 + distance) % 288 - 230
@@ -233,13 +285,22 @@ function View:update(dt, state)
 	end
 	for _, o in ipairs(state.objects) do
 		local z = distance - o.at
-		if z >= -190 and z < 16 then
+		if z >= -170 and z < 16 then
 			local t = self.targets[o.id] or makeTarget(self.root, o, z)
 			self.targets[o.id] = t
 			t.seen, t.at = true, o.at
-			refresh(t, o)
+			if t.value and not t.gate and t.value>o.hp and z>-78 then
+				floatText(self,t,"-"..math.ceil(t.value-o.hp),ice)
+			end
+			refresh(t,o)
+			if t.gate then
+				local x = state.aimX or state.x
+				t.stroke.Thickness = x>=o.x-o.width/2 and x<o.x+o.width/2 and 3.5 or 1
+			end
 			local y = t.foe and math.abs(math.sin(self.time * 8 + o.x)) * 0.33 or 0
-			t.model:PivotTo(transform(origin + V(o.x, y, z)))
+			local sway = t.foe and 0.055*math.sin(self.time*8+o.id) or 0
+			if t.rune then y = 0.55*math.sin(self.time*4) end
+			t.model:PivotTo(transform(origin+V(o.x,y,z))*rotate(0,0,sway))
 			if t.flash then
 				t.flash = math.max(0, t.flash - dt)
 				t.text.BackgroundColor3 = ink:Lerp(t.stroke.Color, t.flash * 3)
@@ -249,7 +310,11 @@ function View:update(dt, state)
 	end
 	for id, t in pairs(self.targets) do
 		if not t.seen then
-			if not t.gate and t.at > distance then shatter(self.root, t) end
+			if not t.gate and not t.rune and t.at>distance+0.5 then
+				local reward = ({wood=15,stone=45,ogre=80,boss=125})[t.kind] or state.bounty
+				floatText(self,t,"+"..reward.." gold",gold)
+				shatter(self.root,t)
+			end
 			t.model:Destroy()
 			self.targets[id] = nil
 		end
@@ -263,6 +328,7 @@ function View:update(dt, state)
 			bolt = block(self.root, V(0.32, 0.32, 3.4), cf, ice, glow)
 			self.bolts[i] = bolt
 		end
+		bolt.Color = state.boost>distance and gold or ice
 		bolt.Transparency = 0
 		bolt.CFrame = cf
 	end

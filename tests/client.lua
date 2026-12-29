@@ -60,24 +60,26 @@ script={Parent={Crowd=dofile('src/client/Crowd.lua'),RunView=dofile('src/client/
 script.Parent.WaitForChild=function(self,k) return self[k] end
 dofile('src/client/Bootstrap.client.lua')
 local send=remote.OnClientEvent.fire
-for _,lane in ipairs({-11,0,11}) do
+for _,lane in ipairs({-12,0,13}) do
  local s=R.new(1,0,0)
- send('Start',R.new(1,0,0))
+ local init=R.new(1,0,0)
+ init.previous=0
+ send('Start',init)
  while not s.result do
   for i=1,3 do
-   R.step(s,math.clamp((s.distance>728 and 0 or lane)-s.x,-1,1),1/30)
+   R.step(s,math.clamp((s.distance>300 and 0 or lane)-s.x,-1,1),1/30)
   end
   local o,b={},{}
   for _,obj in ipairs(s.objects) do
    if obj.at<=s.distance+185 then table.insert(o,obj.id) table.insert(o,obj.value or obj.hp) end
   end
-  for _,shot in ipairs(s.shots) do table.insert(b,shot.id) table.insert(b,shot.x) table.insert(b,shot.at) end
+  for _,shot in ipairs(s.shots) do table.insert(b,string.pack("<I2i2i2",shot.id%65536,math.floor(shot.x*100),math.floor((s.distance-shot.at)*100))) end
   if not s.result then
-   send('Frame',s.distance,s.x,s.count,o,b,s.event,s.notice)
+   send('Frame',s.distance,s.x,s.count,o,table.concat(b),s.event,s.notice,s.coins,s.boost)
    for i=1,6 do step(1/60) end
   end
  end
- send('End',s.result,s.coins,s.kills,1)
+ send('End',s.result,s.coins,s.kills,1,math.floor(s.distance/9),true,2,s.cause)
  assert(workspace.CurrentCamera.FieldOfView==70)
 end
 print('Three client runs passed')

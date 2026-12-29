@@ -134,8 +134,64 @@ function Courtyard.build()
 	spawn.Neutral = true
 	spawn.Duration = 0
 	spawn.Enabled = true
+	local stations = {}
+	local function kiosk(kind,title,x,z,color)
+		local side = x<0 and -1 or 1
+		local chest = kind=="Chest"
+		local part = block(kind,V(5,3,7),x,1.5,z,slate,nil,true)
+		block("Gilt",V(5.2,0.28,7.2),x,3,z,brass)
+		block("Plinth",V(5.4,0.3,7.4),x,0.15,z,color,glow)
+		if chest then
+			block("Lid",V(5,1.4,7),x,3.6,z,silk)
+			block("Clasp",V(0.5,1.3,1.4),x-side*2.55,3,z,amber,glow)
+		else
+			block("Tablet",V(1,8,7),x+side*2,5,z,slate,nil,true)
+			block("Crest",V(1.3,0.32,7.4),x+side*2,9,z,color,glow)
+			crystal(x,5.3,z,color,2)
+		end
+		local tag = Instance.new("BillboardGui")
+		tag.Name = "Station"
+		tag.Size = UDim2.fromScale(10,3.3)
+		tag.StudsOffset = V(0,6.8,0)
+		tag.MaxDistance = 65
+		tag.LightInfluence = 0
+		tag.Parent = part
+		local name = Instance.new("TextLabel")
+		name.Name = "Title"
+		name.Size = UDim2.fromScale(1,0.88)
+		name.Font = Enum.Font.GothamBlack
+		name.TextScaled = true
+		name.TextColor3 = color
+		name.BackgroundColor3 = slate
+		name.Text = title
+		name.Parent = tag
+		Instance.new("UICorner",name)
+		if not chest then
+			local bar = Instance.new("Frame")
+			bar.Name = "Rank"
+			bar.Position = UDim2.fromScale(0,0.9)
+			bar.Size = UDim2.fromScale(0,0.08)
+			bar.BackgroundColor3 = color
+			bar.BorderSizePixel = 0
+			bar.Parent = tag
+		end
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = kind.."Prompt"
+		prompt.ObjectText = title
+		prompt.ActionText = chest and "Claim" or "Upgrade"
+		prompt.MaxActivationDistance = 10
+		prompt.RequiresLineOfSight = false
+		prompt.HoldDuration = 0.25
+		prompt.Parent = part
+		stations[kind] = {prompt=prompt,part=part}
+	end
+	kiosk("Damage","WAND POWER",-21,32,amber)
+	kiosk("Rate","CASTING SPEED",-21,48,mint)
+	kiosk("Revenue","GOLD PER KILL",21,32,amber)
+	kiosk("Army","STARTING MAGES",21,48,rgb(208,164,255))
+	kiosk("Chest","STAR CHEST",-21,64,mint)
 	model.Parent = workspace
-	return spawn
+	return spawn,stations
 end
 
 return Courtyard
