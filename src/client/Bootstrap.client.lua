@@ -62,6 +62,16 @@ local function createHud()
 	resultLabel.TextScaled = true
 	resultLabel.Text = ""
 	resultLabel.Parent = gui
+	local combatLabel = Instance.new("TextLabel")
+	combatLabel.Name = "CombatMessage"
+	combatLabel.Position = UDim2.fromOffset(24, 138)
+	combatLabel.Size = UDim2.fromOffset(360, 38)
+	combatLabel.BackgroundTransparency = 1
+	combatLabel.TextColor3 = Color3.fromRGB(150, 215, 255)
+	combatLabel.Font = Enum.Font.GothamBlack
+	combatLabel.TextScaled = true
+	combatLabel.Text = ""
+	combatLabel.Parent = gui
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 12)
 	corner.Parent = counter
@@ -73,8 +83,12 @@ local function createHud()
 	player:GetAttributeChangedSignal("GateResult"):Connect(function()
 		resultLabel.Text = tostring(player:GetAttribute("GateResult") or "")
 	end)
+	player:GetAttributeChangedSignal("CombatMessage"):Connect(function()
+		combatLabel.Text = tostring(player:GetAttribute("CombatMessage") or "")
+	end)
 	updateCount()
 	resultLabel.Text = tostring(player:GetAttribute("GateResult") or "")
+	combatLabel.Text = tostring(player:GetAttribute("CombatMessage") or "")
 end
 
 createHud()
