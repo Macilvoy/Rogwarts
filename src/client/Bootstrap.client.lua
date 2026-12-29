@@ -72,12 +72,67 @@ local function createHud()
 	combatLabel.TextScaled = true
 	combatLabel.Text = ""
 	combatLabel.Parent = gui
+	local coinsLabel = Instance.new("TextLabel")
+	coinsLabel.Name = "Coins"
+	coinsLabel.Position = UDim2.fromOffset(24, 178)
+	coinsLabel.Size = UDim2.fromOffset(250, 38)
+	coinsLabel.BackgroundTransparency = 1
+	coinsLabel.TextColor3 = Color3.fromRGB(255, 215, 90)
+	coinsLabel.Font = Enum.Font.GothamBlack
+	coinsLabel.TextScaled = true
+	coinsLabel.Parent = gui
+
+	local levelLabel = Instance.new("TextLabel")
+	levelLabel.Name = "Level"
+	levelLabel.AnchorPoint = Vector2.new(0.5, 0)
+	levelLabel.Position = UDim2.new(0.5, 0, 0, 22)
+	levelLabel.Size = UDim2.fromOffset(300, 42)
+	levelLabel.BackgroundColor3 = Color3.fromRGB(31, 24, 48)
+	levelLabel.BackgroundTransparency = 0.12
+	levelLabel.TextColor3 = Color3.fromRGB(240, 235, 255)
+	levelLabel.Font = Enum.Font.GothamBlack
+	levelLabel.TextScaled = true
+	levelLabel.Parent = gui
+
+	local progressBack = Instance.new("Frame")
+	progressBack.Name = "LevelProgressBack"
+	progressBack.AnchorPoint = Vector2.new(0.5, 0)
+	progressBack.Position = UDim2.new(0.5, 0, 0, 68)
+	progressBack.Size = UDim2.fromOffset(300, 14)
+	progressBack.BackgroundColor3 = Color3.fromRGB(45, 38, 58)
+	progressBack.BorderSizePixel = 0
+	progressBack.Parent = gui
+	local progressFill = Instance.new("Frame")
+	progressFill.Name = "Fill"
+	progressFill.Size = UDim2.fromScale(0, 1)
+	progressFill.BackgroundColor3 = Color3.fromRGB(80, 220, 165)
+	progressFill.BorderSizePixel = 0
+	progressFill.Parent = progressBack
+
+	local levelMessage = Instance.new("TextLabel")
+	levelMessage.Name = "LevelMessage"
+	levelMessage.AnchorPoint = Vector2.new(0.5, 0)
+	levelMessage.Position = UDim2.new(0.5, 0, 0, 92)
+	levelMessage.Size = UDim2.fromOffset(420, 44)
+	levelMessage.BackgroundTransparency = 1
+	levelMessage.TextColor3 = Color3.fromRGB(130, 255, 190)
+	levelMessage.Font = Enum.Font.GothamBlack
+	levelMessage.TextScaled = true
+	levelMessage.Text = ""
+	levelMessage.Parent = gui
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 12)
 	corner.Parent = counter
 
 	local function updateCount()
 		counter.Text = "WIZARDS  " .. tostring(player:GetAttribute("FollowerCount") or 4)
+	end
+	local function updateEconomy()
+		coinsLabel.Text = "COINS  " .. tostring(player:GetAttribute("Coins") or 0)
+	end
+	local function updateLevel()
+		levelLabel.Text = "LEVEL  " .. tostring(player:GetAttribute("Level") or 1)
+		progressFill.Size = UDim2.fromScale(math.clamp(player:GetAttribute("LevelProgress") or 0, 0, 1), 1)
 	end
 	player:GetAttributeChangedSignal("FollowerCount"):Connect(updateCount)
 	player:GetAttributeChangedSignal("GateResult"):Connect(function()
@@ -86,9 +141,18 @@ local function createHud()
 	player:GetAttributeChangedSignal("CombatMessage"):Connect(function()
 		combatLabel.Text = tostring(player:GetAttribute("CombatMessage") or "")
 	end)
+	player:GetAttributeChangedSignal("Coins"):Connect(updateEconomy)
+	player:GetAttributeChangedSignal("Level"):Connect(updateLevel)
+	player:GetAttributeChangedSignal("LevelProgress"):Connect(updateLevel)
+	player:GetAttributeChangedSignal("LevelMessage"):Connect(function()
+		levelMessage.Text = tostring(player:GetAttribute("LevelMessage") or "")
+	end)
 	updateCount()
+	updateEconomy()
+	updateLevel()
 	resultLabel.Text = tostring(player:GetAttribute("GateResult") or "")
 	combatLabel.Text = tostring(player:GetAttribute("CombatMessage") or "")
+	levelMessage.Text = tostring(player:GetAttribute("LevelMessage") or "")
 end
 
 createHud()
