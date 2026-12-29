@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local steeringRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SteeringInput") :: RemoteEvent
+local shopRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("PurchaseUpgrade") :: RemoteEvent
 
 -- This runner uses custom left/right steering, not Roblox's default controls.
 local playerScripts = player:WaitForChild("PlayerScripts")
@@ -124,6 +125,99 @@ local function createHud()
 	levelMessage.TextScaled = true
 	levelMessage.Text = ""
 	levelMessage.Parent = gui
+	local shopButton = Instance.new("TextButton")
+	shopButton.Name = "UpgradeShopButton"
+	shopButton.Position = UDim2.new(1, -224, 0, 24)
+	shopButton.Size = UDim2.fromOffset(200, 54)
+	shopButton.BackgroundColor3 = Color3.fromRGB(93, 65, 150)
+	shopButton.TextColor3 = Color3.fromRGB(255, 248, 220)
+	shopButton.Font = Enum.Font.GothamBlack
+	shopButton.TextScaled = true
+	shopButton.Text = "UPGRADES"
+	shopButton.Parent = gui
+
+	local shopPanel = Instance.new("Frame")
+	shopPanel.Name = "UpgradeShop"
+	shopPanel.AnchorPoint = Vector2.new(0.5, 0.5)
+	shopPanel.Position = UDim2.fromScale(0.5, 0.5)
+	shopPanel.Size = UDim2.fromOffset(460, 300)
+	shopPanel.BackgroundColor3 = Color3.fromRGB(29, 23, 43)
+	shopPanel.Visible = false
+	shopPanel.Parent = gui
+	local panelCorner = Instance.new("UICorner")
+	panelCorner.CornerRadius = UDim.new(0, 16)
+	panelCorner.Parent = shopPanel
+
+	local shopTitle = Instance.new("TextLabel")
+	shopTitle.Size = UDim2.new(1, -70, 0, 54)
+	shopTitle.Position = UDim2.fromOffset(18, 8)
+	shopTitle.BackgroundTransparency = 1
+	shopTitle.Text = "WIZARD UPGRADES"
+	shopTitle.TextColor3 = Color3.fromRGB(245, 235, 255)
+	shopTitle.Font = Enum.Font.GothamBlack
+	shopTitle.TextScaled = true
+	shopTitle.Parent = shopPanel
+
+	local closeButton = Instance.new("TextButton")
+	closeButton.Position = UDim2.new(1, -52, 0, 12)
+	closeButton.Size = UDim2.fromOffset(38, 38)
+	closeButton.BackgroundColor3 = Color3.fromRGB(115, 54, 64)
+	closeButton.Text = "X"
+	closeButton.TextColor3 = Color3.new(1, 1, 1)
+	closeButton.Font = Enum.Font.GothamBlack
+	closeButton.TextScaled = true
+	closeButton.Parent = shopPanel
+
+	local function makeUpgradeButton(name: string, y: number, color: Color3): TextButton
+		local button = Instance.new("TextButton")
+		button.Name = name
+		button.Position = UDim2.fromOffset(24, y)
+		button.Size = UDim2.new(1, -48, 0, 76)
+		button.BackgroundColor3 = color
+		button.TextColor3 = Color3.new(1, 1, 1)
+		button.Font = Enum.Font.GothamBold
+		button.TextScaled = true
+		button.TextWrapped = true
+		button.Parent = shopPanel
+		local buttonCorner = Instance.new("UICorner")
+		buttonCorner.CornerRadius = UDim.new(0, 10)
+		buttonCorner.Parent = button
+		return button
+	end
+
+	local damageButton = makeUpgradeButton("SpellPowerUpgrade", 76, Color3.fromRGB(61, 91, 155))
+	local armyButton = makeUpgradeButton("StartingArmyUpgrade", 164, Color3.fromRGB(55, 125, 91))
+	local shopMessage = Instance.new("TextLabel")
+	shopMessage.Name = "ShopMessage"
+	shopMessage.Position = UDim2.fromOffset(20, 248)
+	shopMessage.Size = UDim2.new(1, -40, 0, 38)
+	shopMessage.BackgroundTransparency = 1
+	shopMessage.TextColor3 = Color3.fromRGB(255, 220, 125)
+	shopMessage.Font = Enum.Font.GothamBold
+	shopMessage.TextScaled = true
+	shopMessage.Parent = shopPanel
+
+	local function updateShop()
+		local damageLevel = player:GetAttribute("DamageUpgradeLevel") or 0
+		local armyLevel = player:GetAttribute("ArmyUpgradeLevel") or 0
+		local damageCost = player:GetAttribute("DamageUpgradeCost") or 150
+		local armyCost = player:GetAttribute("ArmyUpgradeCost") or 200
+		damageButton.Text = "SPELL POWER  •  LEVEL " .. tostring(damageLevel) .. "\n+" .. tostring(25) .. "% DAMAGE  •  " .. tostring(damageCost) .. " COINS"
+		armyButton.Text = "STARTING ARMY  •  LEVEL " .. tostring(armyLevel) .. "\n+1 WIZARD EACH LEVEL  •  " .. tostring(armyCost) .. " COINS"
+	end
+	shopButton.Activated:Connect(function() shopPanel.Visible = not shopPanel.Visible end)
+	closeButton.Activated:Connect(function() shopPanel.Visible = false end)
+	damageButton.Activated:Connect(function() shopRemote:FireServer("Damage") end)
+	armyButton.Activated:Connect(function() shopRemote:FireServer("Army") end)
+	player:GetAttributeChangedSignal("DamageUpgradeLevel"):Connect(updateShop)
+	player:GetAttributeChangedSignal("ArmyUpgradeLevel"):Connect(updateShop)
+	player:GetAttributeChangedSignal("DamageUpgradeCost"):Connect(updateShop)
+	player:GetAttributeChangedSignal("ArmyUpgradeCost"):Connect(updateShop)
+	player:GetAttributeChangedSignal("ShopMessage"):Connect(function()
+		shopMessage.Text = tostring(player:GetAttribute("ShopMessage") or "")
+	end)
+	updateShop()
+
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 12)
 	corner.Parent = counter
