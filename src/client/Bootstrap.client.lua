@@ -73,6 +73,30 @@ local function createHud()
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = playerGui
 
+	local uiScale = Instance.new("UIScale")
+	uiScale.Parent = gui
+	local function updateUiScale()
+		local camera = workspace.CurrentCamera
+		if camera then
+			uiScale.Scale = math.clamp(math.min(camera.ViewportSize.X / 1280, camera.ViewportSize.Y / 800), 0.7, 1)
+		end
+	end
+	updateUiScale()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateUiScale)
+	end
+
+	local function addCardStyle(target: GuiObject, radius: number, strokeColor: Color3)
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, radius)
+		corner.Parent = target
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = strokeColor
+		stroke.Thickness = 1.5
+		stroke.Transparency = 0.2
+		stroke.Parent = target
+	end
+
 	local counter = Instance.new("TextLabel")
 	counter.Name = "WizardCount"
 	counter.AnchorPoint = Vector2.new(0, 0)
@@ -161,8 +185,9 @@ local function createHud()
 	shopButton.TextColor3 = Color3.fromRGB(255, 248, 220)
 	shopButton.Font = Enum.Font.GothamBlack
 	shopButton.TextScaled = true
-	shopButton.Text = "UPGRADES"
+	shopButton.Text = "✦  UPGRADES"
 	shopButton.Parent = gui
+	addCardStyle(shopButton, 12, Color3.fromRGB(174, 145, 255))
 
 	local shopPanel = Instance.new("Frame")
 	shopPanel.Name = "UpgradeShop"
@@ -172,9 +197,7 @@ local function createHud()
 	shopPanel.BackgroundColor3 = Color3.fromRGB(29, 23, 43)
 	shopPanel.Visible = false
 	shopPanel.Parent = gui
-	local panelCorner = Instance.new("UICorner")
-	panelCorner.CornerRadius = UDim.new(0, 16)
-	panelCorner.Parent = shopPanel
+	addCardStyle(shopPanel, 16, Color3.fromRGB(135, 105, 205))
 
 	local shopTitle = Instance.new("TextLabel")
 	shopTitle.Size = UDim2.new(1, -70, 0, 54)
@@ -207,9 +230,7 @@ local function createHud()
 		button.TextScaled = true
 		button.TextWrapped = true
 		button.Parent = shopPanel
-		local buttonCorner = Instance.new("UICorner")
-		buttonCorner.CornerRadius = UDim.new(0, 10)
-		buttonCorner.Parent = button
+		addCardStyle(button, 10, Color3.fromRGB(155, 175, 225))
 		return button
 	end
 
@@ -246,9 +267,44 @@ local function createHud()
 	end)
 	updateShop()
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = counter
+	addCardStyle(counter, 12, Color3.fromRGB(165, 135, 220))
+	addCardStyle(coinsLabel, 12, Color3.fromRGB(220, 180, 80))
+	addCardStyle(levelLabel, 12, Color3.fromRGB(165, 135, 220))
+	addCardStyle(progressBack, 9, Color3.fromRGB(110, 100, 145))
+	addCardStyle(progressFill, 9, Color3.fromRGB(115, 245, 190))
+
+	local function createTouchSteeringButton(name: string, label: string, anchor: Vector2, position: UDim2, keyCode: Enum.KeyCode)
+		local button = Instance.new("TextButton")
+		button.Name = name
+		button.AnchorPoint = anchor
+		button.Position = position
+		button.Size = UDim2.fromOffset(104, 104)
+		button.BackgroundColor3 = Color3.fromRGB(48, 39, 72)
+		button.BackgroundTransparency = 0.18
+		button.Text = label
+		button.TextColor3 = Color3.fromRGB(245, 238, 255)
+		button.TextSize = 48
+		button.Font = Enum.Font.GothamBlack
+		button.Visible = UserInputService.TouchEnabled
+		button.Parent = gui
+		addCardStyle(button, 52, Color3.fromRGB(175, 150, 235))
+		button.MouseButton1Down:Connect(function()
+			held[keyCode] = true
+			sendAxisIfChanged()
+		end)
+		button.MouseButton1Up:Connect(function()
+			held[keyCode] = nil
+			sendAxisIfChanged()
+		end)
+		button.MouseLeave:Connect(function()
+			if held[keyCode] then
+				held[keyCode] = nil
+				sendAxisIfChanged()
+			end
+		end)
+	end
+	createTouchSteeringButton("SteerLeftTouch", "‹", Vector2.new(0, 1), UDim2.new(0, 28, 1, -28), Enum.KeyCode.A)
+	createTouchSteeringButton("SteerRightTouch", "›", Vector2.new(1, 1), UDim2.new(1, -28, 1, -28), Enum.KeyCode.D)
 
 	local function updateCount()
 		counter.Text = "WIZARDS  " .. tostring(player:GetAttribute("FollowerCount") or 4)
