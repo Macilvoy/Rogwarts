@@ -142,7 +142,6 @@ local function setupCharacter(player: Player, character: Model)
 	humanoid.JumpHeight = 0
 	steeringByPlayer[player] = 0
 	laneZByPlayer[player] = root.Position.Z
-	root:SetNetworkOwner(nil)
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + Vector3.new(0, 0, -1))
 
 	local oldFolder = squadsFolder:FindFirstChild(tostring(player.UserId))
@@ -203,20 +202,10 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		end
 	end
 
-	for player, axis in pairs(steeringByPlayer) do
+	for player, _axis in pairs(steeringByPlayer) do
 		local character = player.Character
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if humanoid and root and humanoid.Health > 0 then
-			humanoid:Move(Vector3.zero, false)
-
-			-- Move the character directly on the X axis only. Server network ownership
-			-- prevents client-side default movement from fighting this controller.
-			local nextX = math.clamp(root.Position.X + axis * GameConfig.Movement.SideSpeed * deltaTime, -GameConfig.Movement.MaxSideOffset, GameConfig.Movement.MaxSideOffset)
-			root.CFrame = CFrame.new(nextX, root.Position.Y, laneZByPlayer[player] or root.Position.Z) * root.CFrame.Rotation
-			local currentVelocity = root.AssemblyLinearVelocity
-			root.AssemblyLinearVelocity = Vector3.new(0, currentVelocity.Y, 0)
-
+		if root then
 			local followers = squadsByPlayer[player]
 			if followers then
 				local columns = 2
