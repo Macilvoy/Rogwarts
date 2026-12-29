@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local ContextActionService = game:GetService("ContextActionService")
 
 local player = Players.LocalPlayer
 local steeringRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SteeringInput") :: RemoteEvent
@@ -12,6 +13,22 @@ local playerScripts = player:WaitForChild("PlayerScripts")
 local playerModule = require(playerScripts:WaitForChild("PlayerModule"))
 local controls = playerModule:GetControls()
 controls:Disable()
+
+local function sinkForbiddenMovement()
+	return Enum.ContextActionResult.Sink
+end
+
+ContextActionService:BindActionAtPriority(
+	"Rogwarts_BlockForwardBackwardJump",
+	sinkForbiddenMovement,
+	false,
+	Enum.ContextActionPriority.High.Value + 100,
+	Enum.KeyCode.W,
+	Enum.KeyCode.S,
+	Enum.KeyCode.Up,
+	Enum.KeyCode.Down,
+	Enum.KeyCode.Space
+)
 
 local held: { [Enum.KeyCode]: boolean } = {}
 local lastAxis = 0
