@@ -8,12 +8,11 @@ A Roblox wizard-army runner prototype built with Luau, Roblox Studio, Rojo, and 
 - Left/right-only steering; forward, backward, and jump inputs are disabled.
 - Wizard followers that form an expanding army.
 - Recruitment and multiplier gates.
-- Enemy waves and destructible barricades that the army automatically attacks.
-- Three-lane coin pickups collected by steering into their lanes.
 - Persistent coin, Wand Power, and Starting Army upgrades (Roblox DataStore).
+- Goblin waves, automatic spell attacks, level portals, and coin rewards.
 - Server-authoritative combat, rewards, and upgrade purchases.
 
-The initial prototype uses original placeholder geometry and generic wizard-fantasy terminology. Add only assets you have permission to use before publishing.
+The game currently builds its runway, gates, wizard followers, goblins, and portal from original placeholder geometry and generic wizard-fantasy terminology. Add only assets you have permission to use before publishing.
 
 ## Requirements
 
