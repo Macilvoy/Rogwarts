@@ -770,7 +770,7 @@ RunService.Heartbeat:Connect(function(deltaTime)
 			if followers then
 				for index, follower in ipairs(followers) do
 					local row = math.floor((index - 1) / 2)
-					local side = if (index % 2) == 1 then -2.8 else 2.8
+					local side = if (index % 2) == 1 then -1.2 else 1.2
 					follower:PivotTo(currentRoot.CFrame * CFrame.new(side, -1.5, 4.5 + row * 3.2))
 				end
 			end
