@@ -7,6 +7,12 @@ local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 local steeringRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SteeringInput") :: RemoteEvent
 
+-- This runner uses custom left/right steering, not Roblox's default controls.
+local playerScripts = player:WaitForChild("PlayerScripts")
+local playerModule = require(playerScripts:WaitForChild("PlayerModule"))
+local controls = playerModule:GetControls()
+controls:Disable()
+
 local held: { [Enum.KeyCode]: boolean } = {}
 local lastAxis = 0
 
