@@ -202,7 +202,7 @@ local function createHud()
 		local armyLevel = player:GetAttribute("ArmyUpgradeLevel") or 0
 		local damageCost = player:GetAttribute("DamageUpgradeCost") or 150
 		local armyCost = player:GetAttribute("ArmyUpgradeCost") or 200
-		damageButton.Text = "SPELL POWER  •  LEVEL " .. tostring(damageLevel) .. "\n+" .. tostring(25) .. "% DAMAGE  •  " .. tostring(damageCost) .. " COINS"
+		damageButton.Text = "WAND POWER  •  LEVEL " .. tostring(damageLevel) .. "\n+" .. tostring(25) .. "% DAMAGE  •  " .. tostring(damageCost) .. " COINS"
 		armyButton.Text = "STARTING ARMY  •  LEVEL " .. tostring(armyLevel) .. "\n+1 WIZARD EACH LEVEL  •  " .. tostring(armyCost) .. " COINS"
 	end
 	shopButton.Activated:Connect(function() shopPanel.Visible = not shopPanel.Visible end)
