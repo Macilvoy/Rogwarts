@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local ContextActionService = game:GetService("ContextActionService")
+local RunService = game:GetService("RunService")
 
 local player = Players.LocalPlayer
 local steeringRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("SteeringInput") :: RemoteEvent
@@ -41,6 +42,16 @@ local function getAxis(): number
 	end
 	return if left then -1 else 1
 end
+
+RunService.RenderStepped:Connect(function()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.Health > 0 then
+		-- Drive the Humanoid locally in world-space X only. Roblox's default
+		-- controls remain disabled, so there is no forward/backward input path.
+		humanoid:Move(Vector3.new(getAxis(), 0, 0), false)
+	end
+end)
 
 local function sendAxisIfChanged()
 	local axis = getAxis()
