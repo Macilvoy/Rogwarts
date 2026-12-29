@@ -45,6 +45,8 @@ local enemiesFolder = world:FindFirstChild("Enemies") or Instance.new("Folder")
 enemiesFolder.Name = "Enemies"
 enemiesFolder.Parent = world
 enemiesFolder:ClearAllChildren()
+local oldPortal = world:FindFirstChild("LevelPortal")
+if oldPortal then oldPortal:Destroy() end
 
 type RunwaySection = {
 	centerZ: number,
@@ -318,6 +320,8 @@ local function updateProgressAttributes(player: Player)
 	player:SetAttribute("Level", currentLevel)
 	player:SetAttribute("Coins", coinsByPlayer[player] or 0)
 	player:SetAttribute("LevelProgress", math.clamp(levelDistance / GameConfig.Progression.LevelLength, 0, 1))
+	player:SetAttribute("LevelDistance", math.floor(levelDistance))
+	player:SetAttribute("LevelLength", GameConfig.Progression.LevelLength)
 end
 
 local function finishLevel(player: Player)
@@ -421,7 +425,12 @@ spawnGatePair(gateZ)
 
 RunService.Heartbeat:Connect(function(deltaTime)
 	local travel = GameConfig.Movement.ForwardSpeed * deltaTime
-	levelDistance += travel
+	local activePlayer = Players:GetPlayers()[1]
+	local activeCharacter = activePlayer and activePlayer.Character
+	local activeRoot = activeCharacter and activeCharacter:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if activeRoot then
+		levelDistance += travel
+	end
 
 	for _, section in ipairs(sections) do
 		section.centerZ += travel
@@ -484,14 +493,11 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	end
 
 	enemySpawnTimer -= deltaTime
-	if enemySpawnTimer <= 0 then
+	if enemySpawnTimer <= 0 and not levelPortal then
 		spawnEnemyWave()
 		enemySpawnTimer = GameConfig.Combat.WaveInterval
 	end
 
-	local activePlayer = Players:GetPlayers()[1]
-	local activeCharacter = activePlayer and activePlayer.Character
-	local activeRoot = activeCharacter and activeCharacter:FindFirstChild("HumanoidRootPart") :: BasePart?
 	spellCooldown = math.max(0, spellCooldown - deltaTime)
 
 	if activePlayer and activeRoot then
@@ -536,11 +542,11 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		portalZ = -220
 		levelPortal = createLevelPortal(portalZ)
 	end
-	if levelPortal and levelPortal.PrimaryPart then
-		if levelPortal.PrimaryPart.Position.Z < (activeRoot and activeRoot.Position.Z - 38 or 0) then
+	if levelPortal and levelPortal.PrimaryPart and activeRoot then
+		if levelPortal.PrimaryPart.Position.Z < activeRoot.Position.Z - 38 then
 			levelPortal:PivotTo(levelPortal:GetPivot() + Vector3.new(0, 0, travel))
 			portalZ += travel
-		elseif #enemies == 0 and activePlayer and activeRoot then
+		elseif #enemies == 0 and activePlayer then
 			finishLevel(activePlayer)
 		end
 	end
