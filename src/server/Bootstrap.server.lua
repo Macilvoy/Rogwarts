@@ -52,11 +52,6 @@ local enemiesFolder = world:FindFirstChild("Enemies") or Instance.new("Folder")
 enemiesFolder.Name = "Enemies"
 enemiesFolder.Parent = world
 enemiesFolder:ClearAllChildren()
-
-local pickupsFolder = world:FindFirstChild("Pickups") or Instance.new("Folder")
-pickupsFolder.Name = "Pickups"
-pickupsFolder.Parent = world
-pickupsFolder:ClearAllChildren()
 local oldPortal = world:FindFirstChild("LevelPortal")
 if oldPortal then oldPortal:Destroy() end
 
@@ -72,14 +67,8 @@ local followerCountByPlayer: { [Player]: number } = {}
 local laneZByPlayer: { [Player]: number } = {}
 local gateModels: { Model } = {}
 type EnemyData = { model: Model, health: number, healthLabel: TextLabel }
-type ObstacleData = { model: Model, health: number, healthLabel: TextLabel }
-type CoinData = { part: Part }
 local enemies: { EnemyData } = {}
-local obstacles: { ObstacleData } = {}
-local coinPickups: { CoinData } = {}
 local enemySpawnTimer = GameConfig.Combat.FirstWaveDelay
-local obstacleSpawnTimer = GameConfig.Combat.FirstObstacleDelay
-local coinSpawnTimer = GameConfig.Combat.FirstCoinPickupDelay
 local spellCooldown = 0
 local currentLevel = 1
 local levelDistance = 0
@@ -292,88 +281,6 @@ local function spawnEnemyWave()
 	workspace:SetAttribute("EnemiesRemaining", #enemies)
 end
 
-local function createObstacle(x: number, z: number, maxHealth: number): ObstacleData
-	local model = Instance.new("Model")
-	model.Name = "DestructibleBarricade"
-	model.Parent = enemiesFolder
-
-	local base = Instance.new("Part")
-	base.Name = "Crate"
-	base.Size = Vector3.new(8, 7, 5)
-	base.Position = Vector3.new(x, 3.5, z)
-	base.Anchored = true
-	base.CanCollide = false
-	base.CanTouch = false
-	base.CanQuery = false
-	base.Material = Enum.Material.WoodPlanks
-	base.Color = Color3.fromRGB(125, 78, 43)
-	base.Parent = model
-
-	local band = Instance.new("Part")
-	band.Name = "IronBand"
-	band.Size = Vector3.new(8.2, 0.7, 5.2)
-	band.Position = base.Position + Vector3.new(0, 0, -0.2)
-	band.Anchored = true
-	band.CanCollide = false
-	band.CanTouch = false
-	band.CanQuery = false
-	band.Material = Enum.Material.Metal
-	band.Color = Color3.fromRGB(65, 70, 82)
-	band.Parent = model
-	model.PrimaryPart = base
-
-	local billboard = Instance.new("BillboardGui")
-	billboard.Name = "ObstacleHealth"
-	billboard.Size = UDim2.fromOffset(130, 30)
-	billboard.StudsOffset = Vector3.new(0, 5, 0)
-	billboard.AlwaysOnTop = true
-	billboard.Adornee = base
-	billboard.Parent = model
-	local label = Instance.new("TextLabel")
-	label.Name = "HealthLabel"
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundColor3 = Color3.fromRGB(55, 37, 22)
-	label.BackgroundTransparency = 0.1
-	label.TextColor3 = Color3.fromRGB(255, 235, 195)
-	label.Font = Enum.Font.GothamBlack
-	label.TextScaled = true
-	label.Text = tostring(maxHealth) .. " HP"
-	label.Parent = billboard
-
-	return { model = model, health = maxHealth, healthLabel = label }
-end
-
-local function spawnObstacleWave()
-	local health = math.floor(GameConfig.Combat.ObstacleHealth * (1 + (currentLevel - 1) * 0.3))
-	table.insert(obstacles, createObstacle(-12, -430, health))
-	table.insert(obstacles, createObstacle(12, -430, health))
-	workspace:SetAttribute("ObstaclesRemaining", #obstacles)
-end
-
-local function spawnCoinRow()
-	for _, x in ipairs({ -22, 0, 22 }) do
-		local coin = Instance.new("Part")
-		coin.Name = "RunCoin"
-		coin.Shape = Enum.PartType.Cylinder
-		coin.Size = Vector3.new(0.35, 1.8, 1.8)
-		coin.CFrame = CFrame.new(x, 2.2, -250) * CFrame.Angles(0, math.rad(90), 0)
-		coin.Anchored = true
-		coin.CanCollide = false
-		coin.CanTouch = false
-		coin.CanQuery = false
-		coin.Material = Enum.Material.Neon
-		coin.Color = Color3.fromRGB(255, 195, 45)
-		coin.Parent = pickupsFolder
-
-		local glow = Instance.new("PointLight")
-		glow.Color = coin.Color
-		glow.Range = 8
-		glow.Brightness = 0.8
-		glow.Parent = coin
-		table.insert(coinPickups, { part = coin })
-	end
-end
-
 local function createLevelPortal(z: number): Model
 	local model = Instance.new("Model")
 	model.Name = "LevelPortal"
@@ -509,16 +416,9 @@ local function finishLevel(player: Player)
 	levelDistance = 0
 	levelKills = 0
 	enemySpawnTimer = 5
-	obstacleSpawnTimer = GameConfig.Combat.FirstObstacleDelay
-	coinSpawnTimer = GameConfig.Combat.FirstCoinPickupDelay
 	for _, enemy in ipairs(enemies) do enemy.model:Destroy() end
 	table.clear(enemies)
-	for _, obstacle in ipairs(obstacles) do obstacle.model:Destroy() end
-	table.clear(obstacles)
-	for _, pickup in ipairs(coinPickups) do pickup.part:Destroy() end
-	table.clear(coinPickups)
 	workspace:SetAttribute("EnemiesRemaining", 0)
-	workspace:SetAttribute("ObstaclesRemaining", 0)
 	if levelPortal then levelPortal:Destroy() end
 	levelPortal = nil
 	local reward = GameConfig.Progression.LevelCompletionCoins + killBonus
@@ -734,142 +634,51 @@ RunService.Heartbeat:Connect(function(deltaTime)
 		end
 	end
 
-	-- Barricades scroll with the runway just like enemy waves and gates.
-	for _, obstacle in ipairs(obstacles) do
-		if obstacle.model.Parent and obstacle.model.PrimaryPart then
-			obstacle.model:PivotTo(obstacle.model:GetPivot() + Vector3.new(0, 0, travel))
-		end
-	end
-	for _, pickup in ipairs(coinPickups) do
-		if pickup.part.Parent then
-			pickup.part.CFrame = pickup.part.CFrame * CFrame.Angles(0, deltaTime * 3, 0) + Vector3.new(0, 0, travel)
-		end
-	end
-
 	if activeRoot and not levelPortal then
 		enemySpawnTimer -= deltaTime
-		obstacleSpawnTimer -= deltaTime
-		coinSpawnTimer -= deltaTime
 	end
 	if activeRoot and enemySpawnTimer <= 0 and not levelPortal then
 		spawnEnemyWave()
 		enemySpawnTimer = GameConfig.Combat.WaveInterval
 	end
-	if activeRoot and obstacleSpawnTimer <= 0 and not levelPortal then
-		spawnObstacleWave()
-		obstacleSpawnTimer = GameConfig.Combat.ObstacleInterval
-	end
-	if activeRoot and coinSpawnTimer <= 0 and not levelPortal then
-		spawnCoinRow()
-		coinSpawnTimer = GameConfig.Combat.CoinPickupInterval
-	end
 
-	-- Collect gold coins by steering into their lane as they scroll toward the player.
-	for index = #coinPickups, 1, -1 do
-		local pickup = coinPickups[index]
-		if activePlayer and activeRoot and pickup.part.Parent then
-			local offset = pickup.part.Position - activeRoot.Position
-			if math.abs(offset.Z) <= 5 and math.abs(offset.X) <= 5 then
-				pickup.part:Destroy()
-				table.remove(coinPickups, index)
-				local reward = GameConfig.Combat.CoinPickupReward
-				coinsByPlayer[activePlayer] = (coinsByPlayer[activePlayer] or 0) + reward
-				activePlayer:SetAttribute("CombatMessage", "COIN COLLECTED! +" .. tostring(reward))
-				updateProgressAttributes(activePlayer)
-			elseif pickup.part.Position.Z > activeRoot.Position.Z + 8 then
-				pickup.part:Destroy()
-				table.remove(coinPickups, index)
-			end
-		end
-	end
-
-	-- The army automatically fires at the nearest enemy or destructible barricade.
-	-- This makes obstacle clearing part of the forward run instead of scenery only.
 	spellCooldown = math.max(0, spellCooldown - deltaTime)
+
 	if activePlayer and activeRoot then
-		local targetKind: string? = nil
 		local targetIndex: number? = nil
 		local nearestDistance = math.huge
-
 		for index, enemy in ipairs(enemies) do
 			if enemy.model.Parent and enemy.model.PrimaryPart then
 				local distance = activeRoot.Position.Z - enemy.model.PrimaryPart.Position.Z
 				if distance >= 0 and distance <= GameConfig.Combat.AttackRange and distance < nearestDistance then
 					nearestDistance = distance
 					targetIndex = index
-					targetKind = "Enemy"
-				end
-			end
-		end
-		-- Keep enemy waves as the first combat priority so barricades never
-		-- distract the army while enemies are about to reach the player.
-		if targetIndex == nil then
-			for index, obstacle in ipairs(obstacles) do
-				if obstacle.model.Parent and obstacle.model.PrimaryPart then
-					local distance = activeRoot.Position.Z - obstacle.model.PrimaryPart.Position.Z
-					if distance >= 0 and distance <= GameConfig.Combat.AttackRange and distance < nearestDistance then
-						nearestDistance = distance
-						targetIndex = index
-						targetKind = "Obstacle"
-					end
 				end
 			end
 		end
 
-		if targetIndex and targetKind then
+		if targetIndex then
+			local target = enemies[targetIndex]
 			local count = followerCountByPlayer[activePlayer] or GameConfig.Army.StartingFollowers
 			local damageLevel = damageUpgradeByPlayer[activePlayer] or 0
 			local damageMultiplier = 1 + damageLevel * GameConfig.Upgrades.DamagePerLevelBonus
-			local damage = count * GameConfig.Combat.DamagePerWizard * damageMultiplier * deltaTime
-			local targetPosition: Vector3
-
-			if targetKind == "Enemy" then
-				local target = enemies[targetIndex]
-				target.health -= damage
-				target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
-				targetPosition = (target.model.PrimaryPart :: BasePart).Position
-				if target.health <= 0 then
-					target.model:Destroy()
-					table.remove(enemies, targetIndex)
-					levelKills += 1
-					coinsByPlayer[activePlayer] = (coinsByPlayer[activePlayer] or 0) + GameConfig.Progression.EnemyDefeatCoins
-					activePlayer:SetAttribute("CombatMessage", "GOBLIN DEFEATED! +" .. tostring(GameConfig.Progression.EnemyDefeatCoins) .. " COINS")
-					updateProgressAttributes(activePlayer)
-					workspace:SetAttribute("EnemiesRemaining", #enemies)
-				end
-			else
-				local target = obstacles[targetIndex]
-				target.health -= damage
-				target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
-				targetPosition = (target.model.PrimaryPart :: BasePart).Position
-				if target.health <= 0 then
-					target.model:Destroy()
-					table.remove(obstacles, targetIndex)
-					local reward = GameConfig.Combat.ObstacleReward
-					coinsByPlayer[activePlayer] = (coinsByPlayer[activePlayer] or 0) + reward
-					activePlayer:SetAttribute("CombatMessage", "BARRICADE DESTROYED! +" .. tostring(reward) .. " COINS")
-					updateProgressAttributes(activePlayer)
-					workspace:SetAttribute("ObstaclesRemaining", #obstacles)
-				end
-			end
-
+			target.health -= count * GameConfig.Combat.DamagePerWizard * damageMultiplier * deltaTime
+			target.healthLabel.Text = tostring(math.max(0, math.ceil(target.health))) .. " HP"
 			if spellCooldown <= 0 then
-				local squad = squadsByPlayer[activePlayer] or {}
-				local visibleCasters = math.min(#squad, 6)
-				if visibleCasters == 0 then
-					fireSpell(activeRoot.Position + Vector3.new(0, 2, 0), targetPosition)
-				else
-					-- Show several members of the formation attacking together.
-					-- Damage still scales with the full army, without spawning hundreds of bolts.
-					for casterIndex = 1, visibleCasters do
-						local caster = squad[casterIndex]
-						if caster.PrimaryPart then
-							local muzzle = caster.PrimaryPart.Position + Vector3.new(0, 1.5, 0)
-							fireSpell(muzzle, targetPosition)
-						end
-					end
-				end
+				local squad = squadsByPlayer[activePlayer]
+				local caster = squad and squad[1]
+				local casterPosition = if caster and caster.PrimaryPart then caster.PrimaryPart.Position + Vector3.new(0, 1.5, 0) else activeRoot.Position + Vector3.new(0, 2, 0)
+				fireSpell(casterPosition, target.model.PrimaryPart.Position)
 				spellCooldown = 0.28
+			end
+			if target.health <= 0 then
+				target.model:Destroy()
+				table.remove(enemies, targetIndex)
+				levelKills += 1
+				coinsByPlayer[activePlayer] = (coinsByPlayer[activePlayer] or 0) + GameConfig.Progression.EnemyDefeatCoins
+				activePlayer:SetAttribute("CombatMessage", "GOBLIN DEFEATED! +" .. tostring(GameConfig.Progression.EnemyDefeatCoins) .. " COINS")
+				updateProgressAttributes(activePlayer)
+				workspace:SetAttribute("EnemiesRemaining", #enemies)
 			end
 		end
 	end
@@ -892,17 +701,6 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	if activePlayer and progressUpdateTimer <= 0 then
 		updateProgressAttributes(activePlayer)
 		progressUpdateTimer = 0.25
-	end
-
-	-- Cleared barricades are removed when they pass the player; uncleared ones
-	-- don't trap the character or interfere with the left/right-only movement.
-	for index = #obstacles, 1, -1 do
-		local obstacle = obstacles[index]
-		if activeRoot and obstacle.model.PrimaryPart and obstacle.model.PrimaryPart.Position.Z > activeRoot.Position.Z + 8 then
-			obstacle.model:Destroy()
-			table.remove(obstacles, index)
-			workspace:SetAttribute("ObstaclesRemaining", #obstacles)
-		end
 	end
 
 	-- Any enemy that gets past the player costs two wizards.
