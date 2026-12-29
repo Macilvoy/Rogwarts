@@ -1,4 +1,4 @@
-# Hogwarts
+# Rogwarts
 
 A Roblox wizard-army runner prototype built with Luau, Roblox Studio, Rojo, and Git.
 
