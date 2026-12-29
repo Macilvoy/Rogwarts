@@ -17,10 +17,14 @@ local GameConfig = {
 	Combat = {
 		EnemyHealth = 42,
 		DamagePerWizard = 8,
-		AttackRange = 110,
+		AttackRange = 150,
 		FirstWaveDelay = 7,
 		WaveInterval = 14,
 		EnemiesPerWave = 3,
+		ObstacleHealth = 110,
+		ObstacleReward = 15,
+		FirstObstacleDelay = 4,
+		ObstacleInterval = 18,
 	},
 	Progression = {
 		LevelLength = 900,
