@@ -22,6 +22,11 @@ local GameConfig = {
 		WaveInterval = 14,
 		EnemiesPerWave = 3,
 	},
+	Progression = {
+		LevelLength = 900,
+		LevelCompletionCoins = 100,
+		EnemyDefeatCoins = 25,
+	},
 }
 
 return GameConfig
