@@ -52,6 +52,11 @@ local enemiesFolder = world:FindFirstChild("Enemies") or Instance.new("Folder")
 enemiesFolder.Name = "Enemies"
 enemiesFolder.Parent = world
 enemiesFolder:ClearAllChildren()
+
+local pickupsFolder = world:FindFirstChild("Pickups") or Instance.new("Folder")
+pickupsFolder.Name = "Pickups"
+pickupsFolder.Parent = world
+pickupsFolder:ClearAllChildren()
 local oldPortal = world:FindFirstChild("LevelPortal")
 if oldPortal then oldPortal:Destroy() end
 
@@ -68,10 +73,13 @@ local laneZByPlayer: { [Player]: number } = {}
 local gateModels: { Model } = {}
 type EnemyData = { model: Model, health: number, healthLabel: TextLabel }
 type ObstacleData = { model: Model, health: number, healthLabel: TextLabel }
+type CoinData = { part: Part }
 local enemies: { EnemyData } = {}
 local obstacles: { ObstacleData } = {}
+local coinPickups: { CoinData } = {}
 local enemySpawnTimer = GameConfig.Combat.FirstWaveDelay
 local obstacleSpawnTimer = GameConfig.Combat.FirstObstacleDelay
+local coinSpawnTimer = GameConfig.Combat.FirstCoinPickupDelay
 local spellCooldown = 0
 local currentLevel = 1
 local levelDistance = 0
@@ -342,6 +350,30 @@ local function spawnObstacleWave()
 	workspace:SetAttribute("ObstaclesRemaining", #obstacles)
 end
 
+local function spawnCoinRow()
+	for _, x in ipairs({ -22, 0, 22 }) do
+		local coin = Instance.new("Part")
+		coin.Name = "RunCoin"
+		coin.Shape = Enum.PartType.Cylinder
+		coin.Size = Vector3.new(0.35, 1.8, 1.8)
+		coin.CFrame = CFrame.new(x, 2.2, -250) * CFrame.Angles(0, 0, math.rad(90))
+		coin.Anchored = true
+		coin.CanCollide = false
+		coin.CanTouch = false
+		coin.CanQuery = false
+		coin.Material = Enum.Material.Neon
+		coin.Color = Color3.fromRGB(255, 195, 45)
+		coin.Parent = pickupsFolder
+
+		local glow = Instance.new("PointLight")
+		glow.Color = coin.Color
+		glow.Range = 8
+		glow.Brightness = 0.8
+		glow.Parent = coin
+		table.insert(coinPickups, { part = coin })
+	end
+end
+
 local function createLevelPortal(z: number): Model
 	local model = Instance.new("Model")
 	model.Name = "LevelPortal"
@@ -478,10 +510,13 @@ local function finishLevel(player: Player)
 	levelKills = 0
 	enemySpawnTimer = 5
 	obstacleSpawnTimer = GameConfig.Combat.FirstObstacleDelay
+	coinSpawnTimer = GameConfig.Combat.FirstCoinPickupDelay
 	for _, enemy in ipairs(enemies) do enemy.model:Destroy() end
 	table.clear(enemies)
 	for _, obstacle in ipairs(obstacles) do obstacle.model:Destroy() end
 	table.clear(obstacles)
+	for _, pickup in ipairs(coinPickups) do pickup.part:Destroy() end
+	table.clear(coinPickups)
 	workspace:SetAttribute("EnemiesRemaining", 0)
 	workspace:SetAttribute("ObstaclesRemaining", 0)
 	if levelPortal then levelPortal:Destroy() end
@@ -705,10 +740,16 @@ RunService.Heartbeat:Connect(function(deltaTime)
 			obstacle.model:PivotTo(obstacle.model:GetPivot() + Vector3.new(0, 0, travel))
 		end
 	end
+	for _, pickup in ipairs(coinPickups) do
+		if pickup.part.Parent then
+			pickup.part.CFrame = pickup.part.CFrame * CFrame.Angles(0, deltaTime * 3, 0) + Vector3.new(0, 0, travel)
+		end
+	end
 
 	if activeRoot and not levelPortal then
 		enemySpawnTimer -= deltaTime
 		obstacleSpawnTimer -= deltaTime
+		coinSpawnTimer -= deltaTime
 	end
 	if activeRoot and enemySpawnTimer <= 0 and not levelPortal then
 		spawnEnemyWave()
@@ -717,6 +758,29 @@ RunService.Heartbeat:Connect(function(deltaTime)
 	if activeRoot and obstacleSpawnTimer <= 0 and not levelPortal then
 		spawnObstacleWave()
 		obstacleSpawnTimer = GameConfig.Combat.ObstacleInterval
+	end
+	if activeRoot and coinSpawnTimer <= 0 and not levelPortal then
+		spawnCoinRow()
+		coinSpawnTimer = GameConfig.Combat.CoinPickupInterval
+	end
+
+	-- Collect gold coins by steering into their lane as they scroll toward the player.
+	for index = #coinPickups, 1, -1 do
+		local pickup = coinPickups[index]
+		if activeRoot and pickup.part.Parent then
+			local offset = pickup.part.Position - activeRoot.Position
+			if math.abs(offset.Z) <= 5 and math.abs(offset.X) <= 5 then
+				pickup.part:Destroy()
+				table.remove(coinPickups, index)
+				local reward = GameConfig.Combat.CoinPickupReward
+				coinsByPlayer[activePlayer] = (coinsByPlayer[activePlayer] or 0) + reward
+				activePlayer:SetAttribute("CombatMessage", "COIN COLLECTED! +" .. tostring(reward))
+				updateProgressAttributes(activePlayer)
+			elseif pickup.part.Position.Z > activeRoot.Position.Z + 8 then
+				pickup.part:Destroy()
+				table.remove(coinPickups, index)
+			end
+		end
 	end
 
 	-- The army automatically fires at the nearest enemy or destructible barricade.
