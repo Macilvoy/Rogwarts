@@ -107,6 +107,8 @@ local function createSection(centerZ: number)
 		createPart(model, "Floor", Vector3.new(GameConfig.World.FloorWidth, GameConfig.World.FloorThickness, sectionLength), Vector3.new(0, -1, centerZ), Color3.fromRGB(57, 52, 69), Enum.Material.Slate),
 		createPart(model, "LeftRail", Vector3.new(2, 8, sectionLength), Vector3.new(-halfWidth, 3, centerZ), Color3.fromRGB(35, 30, 46), Enum.Material.Basalt),
 		createPart(model, "RightRail", Vector3.new(2, 8, sectionLength), Vector3.new(halfWidth, 3, centerZ), Color3.fromRGB(35, 30, 46), Enum.Material.Basalt),
+		createPart(model, "LeftLaneGlow", Vector3.new(0.35, 0.12, sectionLength), Vector3.new(-15, 0.08, centerZ), Color3.fromRGB(65, 125, 210), Enum.Material.Neon),
+		createPart(model, "RightLaneGlow", Vector3.new(0.35, 0.12, sectionLength), Vector3.new(15, 0.08, centerZ), Color3.fromRGB(65, 125, 210), Enum.Material.Neon),
 	}
 	table.insert(sections, { centerZ = centerZ, parts = parts })
 end
